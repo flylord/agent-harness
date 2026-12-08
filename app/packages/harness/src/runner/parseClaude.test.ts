@@ -120,6 +120,6 @@ describe('OutcomeTracker', () => {
 
   it('lets canceled override everything', () => {
     const t = track([rateLimit('rejected'), result({})]);
-    expect(t.finish(0, true, true)).toMatchObject({ status: 'failed', error: 'canceled' });
+    expect(t.finish(0, true, true)).toMatchObject({ status: 'canceled', error: 'canceled' });
   });
 });

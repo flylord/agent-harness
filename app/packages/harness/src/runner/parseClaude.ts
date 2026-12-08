@@ -7,7 +7,7 @@ export interface ParsedEvent {
 }
 
 export interface Outcome {
-  status: 'succeeded' | 'failed' | 'limited';
+  status: 'succeeded' | 'failed' | 'limited' | 'canceled';
   error: string | null;
   costUsd: number | null;
   resetsAt: number | null;
@@ -107,7 +107,7 @@ export class OutcomeTracker {
   finish(exitCode: number | null, timedOut: boolean, canceled: boolean): Outcome {
     const costUsd = typeof this.result?.total_cost_usd === 'number' ? this.result.total_cost_usd : null;
     const base = { costUsd, resetsAt: null, sessionId: this.sessionId };
-    if (canceled) return { ...base, status: 'failed', error: 'canceled' };
+    if (canceled) return { ...base, status: 'canceled', error: 'canceled' };
     if (timedOut) return { ...base, status: 'failed', error: 'timeout 45 min' };
     if (exitCode === 0 && this.result && this.result.is_error !== true) return { ...base, status: 'succeeded', error: null };
     if (this.rejectedResetsAt !== undefined) {
