@@ -55,14 +55,29 @@ describe('prepareWorktree', () => {
     expect(git(r.path, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('agent/task-9');
   });
 
-  it('recovers from a stale unregistered worktree directory', async () => {
+  it('succeeds into an empty unregistered directory', async () => {
+    const target = join(repo, '.agent-worktrees', 'task-5');
+    mkdirSync(target, { recursive: true });
     const r = await prepareWorktree(repo, 'main', 5);
-    git(repo, 'worktree', 'remove', '--force', r.path);
-    mkdirSync(r.path, { recursive: true });
-    rmSync(r.path, { recursive: true, force: true });
-    git(repo, 'branch', '-D', 'agent/task-5');
-    const again = await prepareWorktree(repo, 'main', 5);
-    expect(existsSync(join(again.path, 'a.txt'))).toBe(true);
+    expect(existsSync(join(r.path, 'a.txt'))).toBe(true);
+  });
+
+  it('rejects a non-empty unregistered directory and keeps its file', async () => {
+    const target = join(repo, '.agent-worktrees', 'task-5');
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, 'keep.txt'), 'k');
+    await expect(prepareWorktree(repo, 'main', 5)).rejects.toThrow();
+    expect(existsSync(join(target, 'keep.txt'))).toBe(true);
+  });
+
+  it('rejects a baseBranch starting with a dash', async () => {
+    await expect(prepareWorktree(repo, '-x', 5)).rejects.toThrow();
+  });
+
+  it('rejects a plain subdirectory of a repo', async () => {
+    const sub = join(repo, 'sub');
+    mkdirSync(sub);
+    await expect(prepareWorktree(sub, 'main', 5)).rejects.toThrow();
   });
 
   it('recovers when the directory was deleted but is still registered', async () => {
@@ -120,5 +135,78 @@ describe('runCheck', () => {
     expect(r.output).toMatch(/timeout/i);
     await new Promise((res) => setTimeout(res, 2500));
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('safety', () => {
+  it('round-trips hostile commit messages without side effects', async () => {
+    const { path } = await prepareWorktree(repo, 'main', 7);
+    const messages = ['`touch x`; $(touch y) "q" \'q\'', '-x message'];
+    for (const [i, message] of messages.entries()) {
+      writeFileSync(join(path, `f${i}.txt`), String(i));
+      await commitAll(path, message);
+      expect(git(path, 'log', '-1', '--format=%B').trim()).toBe(message);
+    }
+    expect(existsSync(join(path, 'x'))).toBe(false);
+    expect(existsSync(join(path, 'y'))).toBe(false);
+    expect(existsSync(join(repo, 'x'))).toBe(false);
+    expect(existsSync(join(repo, 'y'))).toBe(false);
+  });
+
+  it('works in a repo path containing spaces', async () => {
+    const spaced = mkdtempSync(join(tmpdir(), 'harness ws spaced '));
+    try {
+      git(spaced, 'init', '-b', 'main');
+      git(spaced, 'config', 'user.name', 'T');
+      git(spaced, 'config', 'user.email', 't@example.com');
+      writeFileSync(join(spaced, 'a.txt'), 'a');
+      git(spaced, 'add', '-A');
+      git(spaced, 'commit', '-m', 'init');
+      const { path } = await prepareWorktree(spaced, 'main', 3);
+      expect(await hasChanges(path)).toBe(false);
+      writeFileSync(join(path, 'b.txt'), 'b');
+      expect(await hasChanges(path)).toBe(true);
+      expect(await commitAll(path, 'm')).toMatch(/^[0-9a-f]{40}$/);
+      const r = await runCheck(path, 'pwd', 5000);
+      expect(r.ok).toBe(true);
+      expect(r.output).toContain('task-3');
+    } finally {
+      rmSync(spaced, { recursive: true, force: true });
+    }
+  });
+
+  it('commitAll and hasChanges reject a plain directory inside the repo', async () => {
+    const plain = join(repo, '.agent-worktrees', 'plain');
+    mkdirSync(plain, { recursive: true });
+    writeFileSync(join(plain, 'z.txt'), 'z');
+    const before = git(repo, 'rev-parse', 'HEAD');
+    await expect(commitAll(plain, 'bad')).rejects.toThrow();
+    await expect(hasChanges(plain)).rejects.toThrow();
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(before);
+  });
+
+  it('ignores GIT_* variables from the environment', async () => {
+    const other = mkdtempSync(join(tmpdir(), 'harness-other-'));
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE };
+    try {
+      git(other, 'init', '-b', 'main');
+      process.env.GIT_DIR = join(other, '.git');
+      process.env.GIT_WORK_TREE = other;
+      const { path } = await prepareWorktree(repo, 'main', 7);
+      expect(path).toBe(join(repo, '.agent-worktrees', 'task-7'));
+      writeFileSync(join(path, 'c.txt'), 'c');
+      expect(await hasChanges(path)).toBe(true);
+      await commitAll(path, 'c');
+      delete process.env.GIT_DIR;
+      delete process.env.GIT_WORK_TREE;
+      expect(git(path, 'log', '-1', '--format=%s').trim()).toBe('c');
+      expect(existsSync(join(other, 'c.txt'))).toBe(false);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      rmSync(other, { recursive: true, force: true });
+    }
   });
 });

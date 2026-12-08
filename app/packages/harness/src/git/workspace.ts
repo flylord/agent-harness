@@ -8,9 +8,33 @@ const execFileAsync = promisify(execFile);
 const EXCLUDE_LINE = '.agent-worktrees/';
 const MAX_OUTPUT = 4000;
 
+function cleanEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!key.startsWith('GIT_')) env[key] = value;
+  }
+  return env;
+}
+
 async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+  const { stdout } = await execFileAsync('git', args, {
+    cwd,
+    env: cleanEnv(),
+    maxBuffer: 64 * 1024 * 1024,
+  });
   return stdout;
+}
+
+async function assertToplevel(path: string): Promise<void> {
+  let top: string;
+  try {
+    top = (await git(path, ['rev-parse', '--show-toplevel'])).trim();
+  } catch (err) {
+    throw gitError(err);
+  }
+  if ((await realpath(top)) !== (await realpath(path))) {
+    throw new Error(`${path} nije koren git repoa ili worktree-a`);
+  }
 }
 
 function gitError(err: unknown): Error {
@@ -59,14 +83,16 @@ export async function prepareWorktree(
   baseBranch: string,
   pmTaskId: number,
 ): Promise<{ path: string; branch: string }> {
+  if (baseBranch.startsWith('-')) throw new Error(`neispravna bazna grana: ${baseBranch}`);
+  await assertToplevel(repoPath);
   const branch = `agent/task-${pmTaskId}`;
   const path = join(repoPath, '.agent-worktrees', `task-${pmTaskId}`);
   await ensureExcluded(repoPath);
   if (await isRegistered(repoPath, path)) return { path, branch };
   const add = async (): Promise<void> => {
     const args = (await branchExists(repoPath, branch))
-      ? ['worktree', 'add', path, branch]
-      : ['worktree', 'add', '-b', branch, path, baseBranch];
+      ? ['worktree', 'add', '--end-of-options', path, branch]
+      : ['worktree', 'add', '-b', branch, '--end-of-options', path, baseBranch];
     await git(repoPath, args);
   };
   try {
@@ -83,6 +109,7 @@ export async function prepareWorktree(
 }
 
 export async function hasChanges(path: string): Promise<boolean> {
+  await assertToplevel(path);
   return (await git(path, ['status', '--porcelain'])).trim().length > 0;
 }
 
@@ -95,6 +122,7 @@ export function runCheck(
   return new Promise((resolvePromise) => {
     const child = spawn('bash', ['-lc', command], {
       cwd: path,
+      env: cleanEnv(),
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -130,6 +158,7 @@ export function runCheck(
 }
 
 export async function commitAll(path: string, message: string): Promise<string> {
+  await assertToplevel(path);
   try {
     await git(path, ['add', '-A']);
     await git(path, ['commit', '-m', message]);
