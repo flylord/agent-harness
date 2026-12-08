@@ -1,0 +1,221 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Project } from '@harness/shared';
+import { openStore, type Store } from '../db/store.js';
+import { FakePmClient } from '../pm/fakeClient.js';
+import type { Outcome } from '../runner/parseClaude.js';
+import type { Deps } from './runLane.js';
+import { isActive, recoverLostRuns, Scheduler } from './scheduler.js';
+
+const LANE_LIST = 100;
+const project: Project = {
+  pmProjectId: 10,
+  name: 'Proj',
+  repoPath: '/repo',
+  baseBranch: 'main',
+  checkCommand: 'pnpm test',
+  inProgressListName: 'In Progress',
+  inReviewListName: 'In Review',
+};
+
+let dir: string;
+let store: Store;
+let pm: FakePmClient;
+let release: (o: Outcome) => void;
+let claudeCalls: number;
+let nowValue: Date;
+
+const at = (h: number, m = 0): Date => new Date(2026, 11, 9, h, m);
+
+function deps(): Deps {
+  return {
+    store,
+    pm,
+    runClaude: () => {
+      claudeCalls += 1;
+      return new Promise<Outcome>((resolve) => {
+        release = resolve;
+      });
+    },
+    git: {
+      prepareWorktree: async (repo, _b, id) => ({ path: `${repo}/.agent-worktrees/task-${id}`, branch: `agent/task-${id}` }),
+      hasChanges: async () => true,
+      runCheck: async () => ({ ok: true, output: 'ok' }),
+      commitAll: async () => 'abc123',
+    },
+    config: { pmUrl: 'http://pm', pmToken: 'tok', port: 4780, dataDir: dir, claudeBin: 'claude' },
+    now: () => nowValue,
+    onEvent: () => undefined,
+  };
+}
+
+const addLane = (over: Partial<{ pmProjectId: number; enabled: boolean }> = {}) =>
+  store.saveLane({ pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', model: 'sonnet', effort: 'high', enabled: true, ...over });
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'harness-sched-'));
+  store = openStore(join(dir, 'h.db'));
+  store.upsertProject(project);
+  pm = new FakePmClient();
+  pm.taskLists.set(10, [
+    { id: LANE_LIST, name: 'Agent', finishedTask: false, tasks: [{ id: 7, name: 'Dodaj dugme', position: 1 }] },
+    { id: 200, name: 'In Progress', finishedTask: false, tasks: [] },
+    { id: 300, name: 'In Review', finishedTask: false, tasks: [] },
+  ]);
+  pm.tasks.set(7, { id: 7, name: 'Dodaj dugme', description: 'opis', taskListId: LANE_LIST, projectId: 10, predecessorIds: [], isFinished: false });
+  claudeCalls = 0;
+  nowValue = at(12);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const flush = () => new Promise((r) => setTimeout(r, 20));
+const done: Outcome = { status: 'succeeded', error: null, costUsd: 0, resetsAt: null, sessionId: 's' };
+
+describe('isActive', () => {
+  it('is inactive when disabled', () => {
+    expect(isActive(store, at(12))).toBe(false);
+  });
+
+  it('is active when enabled without hours', () => {
+    store.setSetting('enabled', true);
+    expect(isActive(store, at(12))).toBe(true);
+  });
+
+  it('is inactive outside a same day window', () => {
+    store.setSetting('enabled', true);
+    store.setSetting('workingHours', { start: '08:00', end: '20:00' });
+    expect(isActive(store, at(21))).toBe(false);
+    expect(isActive(store, at(9))).toBe(true);
+    expect(isActive(store, at(20))).toBe(false);
+  });
+
+  it('handles a window spanning midnight', () => {
+    store.setSetting('enabled', true);
+    store.setSetting('workingHours', { start: '22:00', end: '06:00' });
+    expect(isActive(store, at(23))).toBe(true);
+    expect(isActive(store, at(5))).toBe(true);
+    expect(isActive(store, at(12))).toBe(false);
+  });
+
+  it('treats start equal to end as always active', () => {
+    store.setSetting('enabled', true);
+    store.setSetting('workingHours', { start: '08:00', end: '08:00' });
+    expect(isActive(store, at(3))).toBe(true);
+  });
+
+  it('is inactive until pausedUntil passes', () => {
+    store.setSetting('enabled', true);
+    const now = at(12);
+    store.setSetting('pausedUntil', now.getTime() / 1000 + 60);
+    expect(isActive(store, now)).toBe(false);
+    store.setSetting('pausedUntil', now.getTime() / 1000);
+    expect(isActive(store, now)).toBe(true);
+  });
+});
+
+describe('Scheduler', () => {
+  it('starts only one run when ticked twice while it runs', async () => {
+    store.setSetting('enabled', true);
+    addLane();
+    const s = new Scheduler(deps());
+    await s.tick();
+    await s.tick();
+    await flush();
+    await s.tick();
+    expect(claudeCalls).toBe(1);
+    expect(store.runningRuns()).toHaveLength(1);
+    release(done);
+    await s.stop();
+    expect(store.runningRuns()).toHaveLength(0);
+  });
+
+  it('does nothing when inactive or lane disabled', async () => {
+    addLane();
+    const s = new Scheduler(deps());
+    await s.tick();
+    store.setSetting('enabled', true);
+    store.saveLane({ id: 1, pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', model: 'sonnet', effort: 'high', enabled: false });
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(0);
+  });
+
+  it('a failing lane does not stop the others', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    store.setSetting('enabled', true);
+    addLane({ pmProjectId: 99 });
+    addLane();
+    const s = new Scheduler(deps());
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(1);
+    expect(err).toHaveBeenCalledTimes(1);
+    release(done);
+    await s.stop();
+  });
+
+  it('start ticks on the interval and stop clears it', async () => {
+    vi.useFakeTimers();
+    try {
+      store.setSetting('enabled', true);
+      const s = new Scheduler(deps(), 1000);
+      const tick = vi.spyOn(s, 'tick').mockResolvedValue();
+      s.start();
+      vi.advanceTimersByTime(3000);
+      expect(tick).toHaveBeenCalledTimes(3);
+      await s.stop();
+      vi.advanceTimersByTime(3000);
+      expect(tick).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('recoverLostRuns', () => {
+  const newRun = (laneId: number) =>
+    store.createRun({ laneId, pmTaskId: 7, taskName: 'Dodaj dugme', model: 'sonnet', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
+
+  it('marks running runs lost, blocks the task and returns it to the lane list', async () => {
+    const lane = addLane();
+    const run = newRun(lane.id);
+    expect(await recoverLostRuns(deps())).toBe(1);
+    expect(store.getRun(run.id)?.status).toBe('lost');
+    expect(store.blockedTaskIds().has(7)).toBe(true);
+    expect(pm.calls.filter((c) => c.method === 'moveTask').map((c) => c.args)).toEqual([[7, LANE_LIST]]);
+    const comment = pm.calls.find((c) => c.method === 'addComment')?.args[1] as string;
+    expect(comment).toContain(`#${run.id}`);
+  });
+
+  it('still counts and blocks when the PM fails', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const lane = addLane();
+    newRun(lane.id);
+    pm.moveTask = async () => {
+      throw new Error('pm dole');
+    };
+    expect(await recoverLostRuns(deps())).toBe(1);
+    expect(store.blockedTaskIds().has(7)).toBe(true);
+    expect(err).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips PM moves when the lane is gone', async () => {
+    const lane = addLane();
+    const run = newRun(lane.id);
+    store.deleteLane(lane.id);
+    expect(await recoverLostRuns(deps())).toBe(1);
+    expect(store.getRun(run.id)?.status).toBe('lost');
+    expect(store.blockedTaskIds().has(7)).toBe(true);
+    expect(pm.calls.filter((c) => c.method === 'moveTask')).toHaveLength(0);
+  });
+
+  it('returns 0 with nothing running', async () => {
+    expect(await recoverLostRuns(deps())).toBe(0);
+  });
+});
