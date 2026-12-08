@@ -1,0 +1,291 @@
+import { existsSync, statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import type { EventEmitter } from 'node:events';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { isEffort, isModel, type Project, type Run, type RunEvent } from '@harness/shared';
+import type { LaneInput, Store } from '../db/store.js';
+import type { PmClient } from '../pm/client.js';
+import type { Scheduler } from '../orchestrator/scheduler.js';
+
+export interface ServerDeps {
+  store: Store;
+  pm: PmClient;
+  scheduler: Pick<Scheduler, 'tick'>;
+  events: EventEmitter;
+  staticDir: string | null;
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const SSE_POLL_MS = 500;
+const SSE_PING_MS = 15_000;
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const bad = (message: string): HttpError => new HttpError(400, message);
+
+type Body = Record<string, unknown>;
+
+const asBody = (raw: unknown): Body => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw bad('Telo zahteva mora biti JSON objekat.');
+  return raw as Body;
+};
+
+const isId = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x > 0;
+
+const text = (b: Body, field: string): string => {
+  const v = b[field];
+  if (typeof v !== 'string' || v.trim() === '') throw bad(`Polje "${field}" je obavezno.`);
+  return v.trim();
+};
+
+const id = (b: Body, field: string): number => {
+  const v = b[field];
+  if (!isId(v)) throw bad(`Polje "${field}" mora biti ceo pozitivan broj.`);
+  return v;
+};
+
+const paramId = (raw: string): number => {
+  const n = Number(raw);
+  if (!isId(n)) throw bad('Neispravan identifikator.');
+  return n;
+};
+
+function parseProject(raw: unknown): Project {
+  const b = asBody(raw);
+  const repoPath = text(b, 'repoPath');
+  if (!isAbsolute(repoPath)) throw bad('Putanja repozitorijuma mora biti apsolutna.');
+  if (!existsSync(repoPath) || !statSync(repoPath).isDirectory()) throw bad('Putanja repozitorijuma ne postoji ili nije direktorijum.');
+  const check = b.checkCommand;
+  if (check !== null && check !== undefined && typeof check !== 'string') throw bad('Polje "checkCommand" mora biti tekst ili null.');
+  return {
+    pmProjectId: id(b, 'pmProjectId'),
+    name: text(b, 'name'),
+    repoPath,
+    baseBranch: text(b, 'baseBranch'),
+    checkCommand: typeof check === 'string' && check.trim() !== '' ? check.trim() : null,
+    inProgressListName: text(b, 'inProgressListName'),
+    inReviewListName: text(b, 'inReviewListName'),
+  };
+}
+
+function parseLane(raw: unknown): Omit<LaneInput, 'id'> {
+  const b = asBody(raw);
+  if (!isModel(b.model)) throw bad('Model mora biti opus, sonnet ili haiku.');
+  if (!isEffort(b.effort)) throw bad('Effort mora biti low, medium, high, xhigh ili max.');
+  if (b.enabled !== undefined && typeof b.enabled !== 'boolean') throw bad('Polje "enabled" mora biti true ili false.');
+  return {
+    pmProjectId: id(b, 'pmProjectId'),
+    pmTaskListId: id(b, 'pmTaskListId'),
+    name: text(b, 'name'),
+    model: b.model,
+    effort: b.effort,
+    enabled: b.enabled === true,
+  };
+}
+
+function parseSettings(raw: unknown): { enabled?: boolean; workingHours?: { start: string; end: string } | null } {
+  const b = asBody(raw);
+  if ('pausedUntil' in b) throw bad('Polje "pausedUntil" je samo za čitanje.');
+  const out: { enabled?: boolean; workingHours?: { start: string; end: string } | null } = {};
+  if ('enabled' in b) {
+    if (typeof b.enabled !== 'boolean') throw bad('Polje "enabled" mora biti true ili false.');
+    out.enabled = b.enabled;
+  }
+  if ('workingHours' in b) {
+    const w = b.workingHours;
+    if (w === null) out.workingHours = null;
+    else {
+      const o = asBody(w);
+      if (typeof o.start !== 'string' || typeof o.end !== 'string' || !HHMM.test(o.start) || !HHMM.test(o.end)) {
+        throw bad('Radno vreme mora imati start i end u formatu HH:MM.');
+      }
+      out.workingHours = { start: o.start, end: o.end };
+    }
+  }
+  return out;
+}
+
+const sseEvent = (e: RunEvent): string => `id: ${e.seq}\nevent: run-event\ndata: ${JSON.stringify(e)}\n\n`;
+
+function streamRun(req: FastifyRequest, reply: FastifyReply, deps: ServerDeps, run: Run): void {
+  const { store, events } = deps;
+  const query = (req.query as { after?: string }).after;
+  const header = req.headers['last-event-id'];
+  const from = Number(typeof header === 'string' && header !== '' ? header : query);
+  let last = Number.isInteger(from) && from > 0 ? from : 0;
+
+  reply.hijack();
+  const raw = reply.raw;
+  raw.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+
+  raw.flushHeaders();
+  let closed = false;
+  let buffer: RunEvent[] | null = [];
+  const send = (e: RunEvent): void => {
+    if (closed || e.seq <= last) return;
+    last = e.seq;
+    raw.write(sseEvent(e));
+  };
+  const onEvent = (e: RunEvent): void => {
+    if (e.runId !== run.id) return;
+    if (buffer) buffer.push(e);
+    else send(e);
+  };
+  const timers: NodeJS.Timeout[] = [];
+  const cleanup = (): void => {
+    if (closed) return;
+    closed = true;
+    events.off('run-event', onEvent);
+    for (const t of timers) clearInterval(t);
+  };
+  const finishIfDone = (): void => {
+    if (closed) return;
+    if (store.getRun(run.id)?.status === 'running') return;
+    for (const e of store.eventsAfter(run.id, last)) send(e);
+    raw.write('event: end\ndata: {}\n\n');
+    cleanup();
+    raw.end();
+  };
+
+  events.on('run-event', onEvent);
+  raw.on('close', cleanup);
+  for (const e of store.eventsAfter(run.id, last)) send(e);
+  for (const e of buffer) send(e);
+  buffer = null;
+  finishIfDone();
+  if (closed) return;
+  timers.push(setInterval(finishIfDone, SSE_POLL_MS));
+  timers.push(setInterval(() => raw.write(': ping\n\n'), SSE_PING_MS));
+}
+
+export function buildServer(deps: ServerDeps): FastifyInstance {
+  const { store, pm } = deps;
+  const app = Fastify();
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) return reply.status(status).send({ error: 'Neispravan zahtev.' });
+    app.log.error(err);
+    return reply.status(500).send({ error: 'Greška na serveru.' });
+  });
+
+  app.get('/api/runs', async (req) => {
+    const limit = Number((req.query as { limit?: string }).limit);
+    return store.listRuns(Number.isInteger(limit) && limit > 0 ? Math.min(limit, 1000) : 100);
+  });
+
+  const requireRun = (raw: string): Run => {
+    const run = store.getRun(paramId(raw));
+    if (!run) throw new HttpError(404, 'Run ne postoji.');
+    return run;
+  };
+
+  app.get('/api/runs/:id', async (req) => requireRun((req.params as { id: string }).id));
+
+  app.post('/api/runs/:id/stop', async (req) => {
+    const run = requireRun((req.params as { id: string }).id);
+    if (run.status !== 'running') throw new HttpError(409, 'Run nije aktivan.');
+    store.requestCancel(run.id);
+    return { ok: true };
+  });
+
+  app.get('/api/runs/:id/events', (req, reply) => {
+    streamRun(req, reply, deps, requireRun((req.params as { id: string }).id));
+  });
+
+  app.get('/api/projects', async () => store.listProjects());
+  app.put('/api/projects', async (req) => {
+    const list = Array.isArray(req.body) ? req.body : [req.body];
+    const projects = list.map(parseProject);
+    for (const p of projects) store.upsertProject(p);
+    return Array.isArray(req.body) ? projects : projects[0];
+  });
+
+  const ensureFreeList = (pmTaskListId: number, selfId: number | null): void => {
+    if (store.listLanes().some((l) => l.pmTaskListId === pmTaskListId && l.id !== selfId)) {
+      throw new HttpError(409, 'Za ovu listu već postoji linija.');
+    }
+  };
+
+  app.get('/api/lanes', async () => store.listLanes());
+  app.post('/api/lanes', async (req, reply) => {
+    const lane = parseLane(req.body);
+    ensureFreeList(lane.pmTaskListId, null);
+    return reply.status(201).send(store.saveLane(lane));
+  });
+  app.put('/api/lanes/:id', async (req) => {
+    const laneId = paramId((req.params as { id: string }).id);
+    const existing = store.listLanes().find((l) => l.id === laneId);
+    if (!existing) throw new HttpError(404, 'Linija ne postoji.');
+    const lane = parseLane({ ...existing, ...asBody(req.body) });
+    ensureFreeList(lane.pmTaskListId, laneId);
+    return store.saveLane({ ...lane, id: laneId });
+  });
+  app.delete('/api/lanes/:id', async (req, reply) => {
+    const laneId = paramId((req.params as { id: string }).id);
+    if (!store.listLanes().some((l) => l.id === laneId)) throw new HttpError(404, 'Linija ne postoji.');
+    if (store.runningRunForLane(laneId)) throw new HttpError(409, 'Linija ima aktivan run.');
+    store.deleteLane(laneId);
+    return reply.status(204).send();
+  });
+
+  const pmCall = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      throw new HttpError(502, `PM nije dostupan: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+  app.get('/api/pm/projects', async () => pmCall(() => pm.listProjects()));
+  app.get('/api/pm/projects/:id/lists', async (req) => {
+    const projectId = paramId((req.params as { id: string }).id);
+    return pmCall(() => pm.listTaskLists(projectId));
+  });
+
+  const readSettings = () => ({
+    enabled: store.getSetting<boolean>('enabled', false),
+    workingHours: store.getSetting<{ start: string; end: string } | null>('workingHours', null),
+    pausedUntil: store.getSetting<number | null>('pausedUntil', null),
+  });
+  app.get('/api/settings', async () => readSettings());
+  app.put('/api/settings', async (req) => {
+    const patch = parseSettings(req.body);
+    if (patch.enabled !== undefined) store.setSetting('enabled', patch.enabled);
+    if (patch.workingHours !== undefined) store.setSetting('workingHours', patch.workingHours);
+    if (patch.enabled) void deps.scheduler.tick().catch((err) => app.log.error(err));
+    return readSettings();
+  });
+
+  app.get('/api/blocks', async () => store.listBlocks());
+  app.delete('/api/blocks/:pmTaskId', async (req, reply) => {
+    store.unblock(paramId((req.params as { pmTaskId: string }).pmTaskId));
+    return reply.status(204).send();
+  });
+
+  const staticDir = deps.staticDir;
+  if (staticDir !== null && existsSync(staticDir)) {
+    void app.register(fastifyStatic, { root: staticDir });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method !== 'GET' || req.url.startsWith('/api')) return reply.status(404).send({ error: 'Ne postoji.' });
+      return reply.sendFile('index.html');
+    });
+  } else {
+    app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: 'Ne postoji.' }));
+  }
+
+  return app;
+}
