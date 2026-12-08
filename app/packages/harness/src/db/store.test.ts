@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Project } from '@harness/shared';
+import { openStore, type Store } from './store.js';
+
+const project: Project = {
+  pmProjectId: 1,
+  name: 'P',
+  repoPath: '/repo',
+  baseBranch: 'main',
+  checkCommand: null,
+  inProgressListName: 'In Progress',
+  inReviewListName: 'In Review',
+};
+
+let store: Store;
+
+function newRun(laneId: number) {
+  return store.createRun({
+    laneId,
+    pmTaskId: 7,
+    taskName: 'T',
+    model: 'sonnet',
+    effort: 'high',
+    startedAt: '2026-12-09T10:00:00.000Z',
+    branch: 'agent/task-7',
+    worktreePath: '/repo/.agent-worktrees/task-7',
+  });
+}
+
+beforeEach(() => {
+  store = openStore(':memory:');
+});
+
+describe('projects', () => {
+  it('upserts and reads', () => {
+    store.upsertProject(project);
+    store.upsertProject({ ...project, name: 'Q', checkCommand: 'make' });
+    expect(store.listProjects()).toEqual([{ ...project, name: 'Q', checkCommand: 'make' }]);
+    expect(store.getProject(1)?.name).toBe('Q');
+    expect(store.getProject(2)).toBeNull();
+  });
+});
+
+describe('lanes', () => {
+  it('inserts, updates and deletes', () => {
+    store.upsertProject(project);
+    const lane = store.saveLane({ pmProjectId: 1, pmTaskListId: 10, name: 'L', model: 'opus', effort: 'max', enabled: true });
+    expect(lane.id).toBeGreaterThan(0);
+    expect(store.saveLane({ ...lane, enabled: false }).enabled).toBe(false);
+    expect(store.listLanes()).toEqual([{ ...lane, enabled: false }]);
+    store.deleteLane(lane.id);
+    expect(store.listLanes()).toEqual([]);
+  });
+});
+
+describe('runs', () => {
+  it('tracks the run lifecycle', () => {
+    const run = newRun(3);
+    expect(run.status).toBe('running');
+    expect(store.runningRunForLane(3)?.id).toBe(run.id);
+    expect(store.runningRuns()).toHaveLength(1);
+    store.finishRun(run.id, 'succeeded', null, 0.5);
+    expect(store.runningRunForLane(3)).toBeNull();
+    const done = store.getRun(run.id);
+    expect(done).toMatchObject({ status: 'succeeded', error: null, costUsd: 0.5 });
+    expect(done?.finishedAt).toEqual(expect.any(String));
+    expect(store.listRuns(10)).toHaveLength(1);
+  });
+
+  it('lists newest first with a limit', () => {
+    const a = newRun(1);
+    const b = newRun(1);
+    expect(store.listRuns(1).map((r) => r.id)).toEqual([b.id]);
+    expect(store.listRuns(5).map((r) => r.id)).toEqual([b.id, a.id]);
+  });
+});
+
+describe('events', () => {
+  it('numbers events per run from 1', () => {
+    const a = newRun(1);
+    const b = newRun(1);
+    const ev = (runId: number) => ({ runId, ts: '2026-12-09T10:00:00.000Z', kind: 'assistant' as const, text: 'x', raw: { n: 1 } });
+    expect([store.appendEvent(ev(a.id)).seq, store.appendEvent(ev(a.id)).seq, store.appendEvent(ev(a.id)).seq]).toEqual([1, 2, 3]);
+    expect(store.appendEvent(ev(b.id)).seq).toBe(1);
+    const after = store.eventsAfter(a.id, 1);
+    expect(after.map((e) => e.seq)).toEqual([2, 3]);
+    expect(after[0]?.raw).toEqual({ n: 1 });
+  });
+});
+
+describe('cancel', () => {
+  it('records a cancel request', () => {
+    const run = newRun(1);
+    expect(store.isCancelRequested(run.id)).toBe(false);
+    store.requestCancel(run.id);
+    expect(store.isCancelRequested(run.id)).toBe(true);
+  });
+});
+
+describe('blocks', () => {
+  it('blocks and unblocks a task', () => {
+    const run = newRun(1);
+    store.block(7, run.id, 'failed');
+    expect(store.blockedTaskIds().has(7)).toBe(true);
+    expect(store.listBlocks()).toHaveLength(1);
+    store.unblock(7);
+    expect(store.blockedTaskIds().has(7)).toBe(false);
+  });
+});
+
+describe('settings', () => {
+  it('returns the fallback until written', () => {
+    expect(store.getSetting('enabled', false)).toBe(false);
+    store.setSetting('enabled', true);
+    expect(store.getSetting('enabled', false)).toBe(true);
+    store.setSetting('workingHours', { start: '09:00', end: '17:00' });
+    expect(store.getSetting('workingHours', null)).toEqual({ start: '09:00', end: '17:00' });
+    store.setSetting('pausedUntil', null);
+    expect(store.getSetting<number | null>('pausedUntil', 5)).toBeNull();
+  });
+});
+
+describe('migrations', () => {
+  it('are idempotent', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const file = join(mkdtempSync(join(tmpdir(), 'harness-db-')), 'h.db');
+    openStore(file).upsertProject(project);
+    expect(openStore(file).listProjects()).toHaveLength(1);
+  });
+});

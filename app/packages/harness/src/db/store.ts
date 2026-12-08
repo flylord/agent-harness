@@ -1,0 +1,197 @@
+import { DatabaseSync } from 'node:sqlite';
+import type { Effort, Lane, Model, Project, Run, RunEvent, RunStatus } from '@harness/shared';
+import { SCHEMA } from './schema.js';
+
+type Row = Record<string, any>;
+
+export interface Block {
+  pmTaskId: number;
+  runId: number;
+  reason: string;
+  createdAt: string;
+}
+
+export type NewRun = Omit<Run, 'id' | 'finishedAt' | 'error' | 'costUsd' | 'status'>;
+export type LaneInput = Omit<Lane, 'id'> & { id?: number };
+
+export interface Store {
+  upsertProject(p: Project): void;
+  listProjects(): Project[];
+  getProject(id: number): Project | null;
+  saveLane(l: LaneInput): Lane;
+  listLanes(): Lane[];
+  deleteLane(id: number): void;
+  createRun(r: NewRun): Run;
+  finishRun(id: number, status: RunStatus, error: string | null, costUsd: number | null): void;
+  getRun(id: number): Run | null;
+  listRuns(limit: number): Run[];
+  runningRunForLane(laneId: number): Run | null;
+  runningRuns(): Run[];
+  appendEvent(e: Omit<RunEvent, 'seq'>): RunEvent;
+  eventsAfter(runId: number, seq: number): RunEvent[];
+  requestCancel(runId: number): void;
+  isCancelRequested(runId: number): boolean;
+  block(pmTaskId: number, runId: number, reason: string): void;
+  unblock(pmTaskId: number): void;
+  blockedTaskIds(): Set<number>;
+  listBlocks(): Block[];
+  getSetting<T>(key: string, fallback: T): T;
+  setSetting(key: string, value: unknown): void;
+}
+
+const toProject = (r: Row): Project => ({
+  pmProjectId: r.pm_project_id,
+  name: r.name,
+  repoPath: r.repo_path,
+  baseBranch: r.base_branch,
+  checkCommand: r.check_command,
+  inProgressListName: r.in_progress_list_name,
+  inReviewListName: r.in_review_list_name,
+});
+
+const toLane = (r: Row): Lane => ({
+  id: r.id,
+  pmProjectId: r.pm_project_id,
+  pmTaskListId: r.pm_task_list_id,
+  name: r.name,
+  model: r.model as Model,
+  effort: r.effort as Effort,
+  enabled: r.enabled === 1,
+});
+
+const toRun = (r: Row): Run => ({
+  id: r.id,
+  laneId: r.lane_id,
+  pmTaskId: r.pm_task_id,
+  taskName: r.task_name,
+  model: r.model as Model,
+  effort: r.effort as Effort,
+  status: r.status as RunStatus,
+  startedAt: r.started_at,
+  finishedAt: r.finished_at,
+  error: r.error,
+  branch: r.branch,
+  worktreePath: r.worktree_path,
+  costUsd: r.cost_usd,
+});
+
+const toEvent = (r: Row): RunEvent => ({
+  runId: r.run_id,
+  seq: r.seq,
+  ts: r.ts,
+  kind: r.kind,
+  text: r.text,
+  raw: JSON.parse(r.raw),
+});
+
+export function openStore(path: string): Store {
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode=WAL');
+  db.exec(SCHEMA);
+
+  const all = (sql: string, ...args: any[]): Row[] => db.prepare(sql).all(...args) as Row[];
+  const one = (sql: string, ...args: any[]): Row | null => (db.prepare(sql).get(...args) as Row | undefined) ?? null;
+  const run = (sql: string, ...args: any[]) => db.prepare(sql).run(...args);
+
+  const getRun = (id: number): Run | null => {
+    const r = one('SELECT * FROM runs WHERE id = ?', id);
+    return r ? toRun(r) : null;
+  };
+
+  return {
+    upsertProject(p) {
+      run(
+        `INSERT INTO projects (pm_project_id, name, repo_path, base_branch, check_command, in_progress_list_name, in_review_list_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(pm_project_id) DO UPDATE SET name = excluded.name, repo_path = excluded.repo_path,
+           base_branch = excluded.base_branch, check_command = excluded.check_command,
+           in_progress_list_name = excluded.in_progress_list_name, in_review_list_name = excluded.in_review_list_name`,
+        p.pmProjectId, p.name, p.repoPath, p.baseBranch, p.checkCommand, p.inProgressListName, p.inReviewListName,
+      );
+    },
+    listProjects: () => all('SELECT * FROM projects ORDER BY pm_project_id').map(toProject),
+    getProject(id) {
+      const r = one('SELECT * FROM projects WHERE pm_project_id = ?', id);
+      return r ? toProject(r) : null;
+    },
+
+    saveLane(l) {
+      if (l.id === undefined) {
+        const res = run(
+          'INSERT INTO lanes (pm_project_id, pm_task_list_id, name, model, effort, enabled) VALUES (?, ?, ?, ?, ?, ?)',
+          l.pmProjectId, l.pmTaskListId, l.name, l.model, l.effort, l.enabled ? 1 : 0,
+        );
+        return { ...l, id: Number(res.lastInsertRowid) };
+      }
+      run(
+        'UPDATE lanes SET pm_project_id = ?, pm_task_list_id = ?, name = ?, model = ?, effort = ?, enabled = ? WHERE id = ?',
+        l.pmProjectId, l.pmTaskListId, l.name, l.model, l.effort, l.enabled ? 1 : 0, l.id,
+      );
+      return { ...l, id: l.id };
+    },
+    listLanes: () => all('SELECT * FROM lanes ORDER BY id').map(toLane),
+    deleteLane(id) {
+      run('DELETE FROM lanes WHERE id = ?', id);
+    },
+
+    createRun(r) {
+      const res = run(
+        `INSERT INTO runs (lane_id, pm_task_id, task_name, model, effort, status, started_at, branch, worktree_path)
+         VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
+        r.laneId, r.pmTaskId, r.taskName, r.model, r.effort, r.startedAt, r.branch, r.worktreePath,
+      );
+      return getRun(Number(res.lastInsertRowid))!;
+    },
+    finishRun(id, status, error, costUsd) {
+      run('UPDATE runs SET status = ?, error = ?, cost_usd = ?, finished_at = ? WHERE id = ?', status, error, costUsd, new Date().toISOString(), id);
+    },
+    getRun,
+    listRuns: (limit) => all('SELECT * FROM runs ORDER BY id DESC LIMIT ?', limit).map(toRun),
+    runningRunForLane(laneId) {
+      const r = one("SELECT * FROM runs WHERE lane_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1", laneId);
+      return r ? toRun(r) : null;
+    },
+    runningRuns: () => all("SELECT * FROM runs WHERE status = 'running' ORDER BY id").map(toRun),
+
+    appendEvent(e) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const next = one('SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM run_events WHERE run_id = ?', e.runId)!.seq as number;
+        run('INSERT INTO run_events (run_id, seq, ts, kind, text, raw) VALUES (?, ?, ?, ?, ?, ?)', e.runId, next, e.ts, e.kind, e.text, JSON.stringify(e.raw ?? null));
+        db.exec('COMMIT');
+        return { ...e, seq: next };
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+    },
+    eventsAfter: (runId, seq) => all('SELECT * FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq', runId, seq).map(toEvent),
+
+    requestCancel(runId) {
+      run('UPDATE runs SET cancel_requested = 1 WHERE id = ?', runId);
+    },
+    isCancelRequested: (runId) => one('SELECT cancel_requested FROM runs WHERE id = ?', runId)?.cancel_requested === 1,
+
+    block(pmTaskId, runId, reason) {
+      run(
+        `INSERT INTO blocks (pm_task_id, run_id, reason, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(pm_task_id) DO UPDATE SET run_id = excluded.run_id, reason = excluded.reason, created_at = excluded.created_at`,
+        pmTaskId, runId, reason, new Date().toISOString(),
+      );
+    },
+    unblock(pmTaskId) {
+      run('DELETE FROM blocks WHERE pm_task_id = ?', pmTaskId);
+    },
+    blockedTaskIds: () => new Set(all('SELECT pm_task_id FROM blocks').map((r) => r.pm_task_id as number)),
+    listBlocks: () =>
+      all('SELECT * FROM blocks ORDER BY created_at').map((r) => ({ pmTaskId: r.pm_task_id, runId: r.run_id, reason: r.reason, createdAt: r.created_at })),
+
+    getSetting<T>(key: string, fallback: T): T {
+      const r = one('SELECT value FROM settings WHERE key = ?', key);
+      return r ? (JSON.parse(r.value) as T) : fallback;
+    },
+    setSetting(key, value) {
+      run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value ?? null));
+    },
+  };
+}

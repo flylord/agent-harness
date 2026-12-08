@@ -1,0 +1,9 @@
+{
+  "name": "@harness/harness",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@harness/shared": "workspace:*"
+  }
+}
