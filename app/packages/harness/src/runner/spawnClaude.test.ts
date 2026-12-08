@@ -130,6 +130,7 @@ describe('runClaude', () => {
     expect(Number.isInteger(self)).toBe(true);
     await new Promise((r) => setTimeout(r, 200));
     expect(alive(grandchild)).toBe(false);
+    expect(alive(self)).toBe(false);
   });
 
   it('escalates to SIGKILL when SIGTERM is ignored and still resolves', async () => {
@@ -161,10 +162,9 @@ describe('runClaude', () => {
     expect(outcome.error).toBe('cancel check broke');
   });
 
-  it('a run that exits before a late shouldCancel poll stays succeeded', async () => {
-    let calls = 0;
-    const outcome = await run('ok', { shouldCancel: () => (calls++, true) }).promise;
+  it('a timeout firing between exit and settle does not relabel a successful run', async () => {
+    const outcome = await run('lingering', { timeoutMs: 200 }).promise;
     expect(outcome.status).toBe('succeeded');
-    expect(calls).toBe(0);
+    expect(outcome.error).toBeNull();
   });
 });

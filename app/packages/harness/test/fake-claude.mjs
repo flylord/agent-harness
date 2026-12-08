@@ -47,3 +47,11 @@ if (mode === 'stubborn') {
   out(init);
   setInterval(() => {}, 1000);
 }
+
+if (mode === 'lingering') {
+  const keeper = spawn('sleep', ['2'], { stdio: 'inherit', detached: true });
+  keeper.unref();
+  out(init);
+  out({ type: 'result', subtype: 'success', is_error: false, result: 'OK', session_id: sessionId });
+  setTimeout(() => process.exit(0), 50);
+}
