@@ -41,6 +41,16 @@ function asObject(value: unknown, what: string): Obj {
   return value as Obj;
 }
 
+function num(value: unknown, tool: string, field: string): number {
+  if (typeof value !== 'number') throw new Error(`PM ${tool}: field ${field} must be a number`);
+  return value;
+}
+
+function text(value: unknown, tool: string, field: string): string {
+  if (typeof value !== 'string') throw new Error(`PM ${tool}: field ${field} must be a string`);
+  return value;
+}
+
 function nested(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null ? (value as Obj)[key] : undefined;
 }
@@ -53,20 +63,20 @@ export function createPmClientFromCaller(call: ToolCaller): PmClient {
   return {
     async listProjects() {
       const rows = asArray(await call('list_projects', {}), 'list_projects');
-      return rows.map((p) => ({ id: p.id as number, name: p.name as string }));
+      return rows.map((p) => ({ id: num(p.id, 'list_projects', 'id'), name: text(p.name, 'list_projects', 'name') }));
     },
 
     async listTaskLists(projectId) {
       const rows = asArray(await call('list_task_lists', { projectId }), 'list_task_lists');
       return rows.map(
         (l): PmTaskList => ({
-          id: l.id as number,
-          name: l.name as string,
+          id: num(l.id, 'list_task_lists', 'id'),
+          name: text(l.name, 'list_task_lists', 'name'),
           finishedTask: l.finishedTask === true,
           tasks: asArray(l.tasks ?? [], 'list_task_lists tasks').map((t) => ({
-            id: t.id as number,
-            name: t.name as string,
-            position: (t.position as number | undefined) ?? 0,
+            id: num(t.id, 'list_task_lists', 'tasks.id'),
+            name: text(t.name, 'list_task_lists', 'tasks.name'),
+            position: typeof t.position === 'number' ? t.position : 0,
           })),
         }),
       );
@@ -75,11 +85,11 @@ export function createPmClientFromCaller(call: ToolCaller): PmClient {
     async getTask(id) {
       const t = asObject(await call('get_task', { id }), 'get_task');
       const task: PmTask = {
-        id: t.id as number,
-        name: t.name as string,
+        id: num(t.id, 'get_task', 'id'),
+        name: text(t.name, 'get_task', 'name'),
         description: typeof t.description === 'string' ? t.description : null,
-        taskListId: (t.taskListId ?? nested(t.taskList, 'id')) as number,
-        projectId: nested(t.project, 'id') as number,
+        taskListId: num(t.taskListId ?? nested(t.taskList, 'id'), 'get_task', 'taskListId'),
+        projectId: num(nested(t.project, 'id'), 'get_task', 'project.id'),
         predecessorIds: Array.isArray(t.predecessorIds) ? (t.predecessorIds as number[]) : [],
         isFinished: t.isFinished === true,
       };
@@ -109,22 +119,47 @@ export function createPmClientFromCaller(call: ToolCaller): PmClient {
   };
 }
 
-export function createMcpPmClient(url: string, token: string): PmClient {
-  let connecting: Promise<Client> | undefined;
-  const connect = () => {
-    connecting ??= (async () => {
-      const client = new Client({ name: 'agent-harness', version: '0.0.1' });
-      const transport = new StreamableHTTPClientTransport(new URL(url), {
-        requestInit: { headers: { Authorization: `Bearer ${token}` } },
-      });
-      await client.connect(transport);
-      return client;
-    })().catch((err) => {
-      connecting = undefined;
-      throw err;
-    });
-    return connecting;
+export interface McpSession {
+  callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
+  close(): Promise<void>;
+}
+
+export function createReconnectingCaller(connect: () => Promise<McpSession>): RawToolCaller {
+  let session: Promise<McpSession> | undefined;
+  const drop = async (dead: Promise<McpSession>) => {
+    if (session === dead) session = undefined;
+    try {
+      await (await dead).close();
+    } catch {
+      return;
+    }
   };
-  const caller = createMcpCaller(async (name, args) => (await connect()).callTool({ name, arguments: args }));
-  return createPmClientFromCaller(caller);
+  const attempt = async (name: string, args: Record<string, unknown>) => {
+    const current = (session ??= connect());
+    try {
+      return await (await current).callTool(name, args);
+    } catch (err) {
+      await drop(current);
+      throw err;
+    }
+  };
+  return async (name, args) => {
+    try {
+      return await attempt(name, args);
+    } catch {
+      return attempt(name, args);
+    }
+  };
+}
+
+export function createMcpPmClient(url: string, token: string): PmClient {
+  const connect = async (): Promise<McpSession> => {
+    const client = new Client({ name: 'agent-harness', version: '0.0.1' });
+    const transport = new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    await client.connect(transport);
+    return { callTool: (name, args) => client.callTool({ name, arguments: args }), close: () => client.close() };
+  };
+  return createPmClientFromCaller(createMcpCaller(createReconnectingCaller(connect)));
 }

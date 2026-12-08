@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMcpCaller, createPmClientFromCaller } from './mcpClient.js';
+import { createMcpCaller, createPmClientFromCaller, createReconnectingCaller, type McpSession } from './mcpClient.js';
 
 const task390 = {
   id: 390,
@@ -95,5 +95,62 @@ describe('createMcpCaller', () => {
   it('returns plain text when it is not JSON', async () => {
     const call = createMcpCaller(async () => ({ content: [{ type: 'text', text: 'Moved.' }] }));
     expect(await call('move_task', {})).toBe('Moved.');
+  });
+});
+
+describe('validation', () => {
+  it('get_task without project names the tool and field', async () => {
+    const { project: _p, ...noProject } = task390;
+    const { call } = recorder(noProject);
+    await expect(createPmClientFromCaller(call).getTask(390)).rejects.toThrow('get_task: field project.id');
+  });
+
+  it('list_projects with a non-numeric id throws', async () => {
+    const { call } = recorder([{ id: '1', name: 'x' }]);
+    await expect(createPmClientFromCaller(call).listProjects()).rejects.toThrow('list_projects: field id');
+  });
+});
+
+describe('createReconnectingCaller', () => {
+  function session(callTool: McpSession['callTool']) {
+    const s = { closed: 0, callTool, close: async () => void (s.closed += 1) };
+    return s;
+  }
+
+  it('reconnects once after a transport error', async () => {
+    const first = session(async () => {
+      throw new Error('session expired');
+    });
+    const second = session(async () => ({ ok: true }));
+    const sessions = [first, second];
+    let connects = 0;
+    const raw = createReconnectingCaller(async () => sessions[connects++]!);
+    expect(await raw('get_task', {})).toEqual({ ok: true });
+    expect(connects).toBe(2);
+    expect(first.closed).toBe(1);
+    await raw('get_task', {});
+    expect(connects).toBe(2);
+  });
+
+  it('gives up after one retry', async () => {
+    let connects = 0;
+    const raw = createReconnectingCaller(async () => {
+      connects += 1;
+      return session(async () => {
+        throw new Error('down');
+      });
+    });
+    await expect(raw('x', {})).rejects.toThrow('down');
+    expect(connects).toBe(2);
+  });
+
+  it('does not reconnect on a tool-level isError', async () => {
+    let connects = 0;
+    const raw = createReconnectingCaller(async () => {
+      connects += 1;
+      return session(async () => ({ isError: true, content: [{ type: 'text', text: 'Task not found' }] }));
+    });
+    await expect(createMcpCaller(raw)('get_task', {})).rejects.toThrow('Task not found');
+    expect(connects).toBe(1);
   });
 });
