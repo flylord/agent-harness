@@ -27,6 +27,11 @@ function run(mode: string, opts: { timeoutMs?: number; shouldCancel?: () => bool
   return { promise, events };
 }
 
+function pidOf(events: ParsedEvent[], tag: string): number {
+  const line = events.find((e) => e.kind === 'stderr' && e.text.startsWith(`${tag} `));
+  return Number(line?.text.split(' ')[1]);
+}
+
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -104,11 +109,13 @@ describe('runClaude', () => {
     const outcome = await promise;
     expect(outcome.status).toBe('failed');
     expect(outcome.error).toContain('timeout');
-    const line = events.find((e) => e.kind === 'stderr' && e.text.startsWith('GRANDCHILD '));
-    const grandchild = Number(line?.text.split(' ')[1]);
+    const grandchild = pidOf(events, 'GRANDCHILD');
+    const self = pidOf(events, 'SELF');
     expect(Number.isInteger(grandchild)).toBe(true);
+    expect(Number.isInteger(self)).toBe(true);
     await new Promise((r) => setTimeout(r, 200));
     expect(alive(grandchild)).toBe(false);
+    expect(alive(self)).toBe(false);
   });
 
   it('shouldCancel yields canceled and kills the group', async () => {
@@ -117,8 +124,10 @@ describe('runClaude', () => {
     setTimeout(() => (cancel = true), 300);
     const outcome = await promise;
     expect(outcome.status).toBe('canceled');
-    const line = events.find((e) => e.kind === 'stderr' && e.text.startsWith('GRANDCHILD '));
-    const grandchild = Number(line?.text.split(' ')[1]);
+    const grandchild = pidOf(events, 'GRANDCHILD');
+    const self = pidOf(events, 'SELF');
+    expect(Number.isInteger(grandchild)).toBe(true);
+    expect(Number.isInteger(self)).toBe(true);
     await new Promise((r) => setTimeout(r, 200));
     expect(alive(grandchild)).toBe(false);
   });
@@ -129,4 +138,33 @@ describe('runClaude', () => {
     expect(outcome.status).toBe('failed');
     expect(Date.now() - started).toBeGreaterThanOrEqual(5000);
   }, 15_000);
+
+  it('resolves failed when onEvent throws', async () => {
+    process.env.FAKE_MODE = 'hang';
+    const outcome = await runClaude({
+      bin: process.execPath, cwd: tmpdir(), args: [fake], timeoutMs: 10_000,
+      onEvent: () => { throw new Error('sink broke'); },
+      shouldCancel: () => false,
+    });
+    expect(outcome.status).toBe('failed');
+    expect(outcome.error).toBe('sink broke');
+  });
+
+  it('resolves failed when shouldCancel throws', async () => {
+    process.env.FAKE_MODE = 'hang';
+    const outcome = await runClaude({
+      bin: process.execPath, cwd: tmpdir(), args: [fake], timeoutMs: 10_000,
+      onEvent: () => {},
+      shouldCancel: () => { throw new Error('cancel check broke'); },
+    });
+    expect(outcome.status).toBe('failed');
+    expect(outcome.error).toBe('cancel check broke');
+  });
+
+  it('a run that exits before a late shouldCancel poll stays succeeded', async () => {
+    let calls = 0;
+    const outcome = await run('ok', { shouldCancel: () => (calls++, true) }).promise;
+    expect(outcome.status).toBe('succeeded');
+    expect(calls).toBe(0);
+  });
 });

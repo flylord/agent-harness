@@ -34,6 +34,7 @@ export function runClaude(o: RunClaudeOptions): Promise<Outcome> {
     let settled = false;
     let exited = false;
     let exitCode: number | null = null;
+    let failure: string | undefined;
     let timers: NodeJS.Timeout[] = [];
 
     const child = spawn(o.bin, o.args, {
@@ -53,7 +54,9 @@ export function runClaude(o: RunClaudeOptions): Promise<Outcome> {
       child.stdout?.destroy();
       child.stderr?.destroy();
       const outcome = tracker.finish(exitCode, timedOut, canceled);
-      resolve(spawnError && outcome.status === 'failed' ? { ...outcome, error: spawnError } : outcome);
+      if (failure) resolve({ ...outcome, status: 'failed', error: failure });
+      else if (spawnError && outcome.status === 'failed') resolve({ ...outcome, error: spawnError });
+      else resolve(outcome);
     };
 
     const terminate = (): void => {
@@ -68,16 +71,27 @@ export function runClaude(o: RunClaudeOptions): Promise<Outcome> {
       );
     };
 
+    const fail = (err: unknown): void => {
+      failure ??= err instanceof Error ? err.message : String(err);
+      terminate();
+    };
+
     timers.push(
       setTimeout(() => {
+        if (exited) return;
         timedOut = true;
         terminate();
       }, o.timeoutMs),
     );
     const poll = setInterval(() => {
-      if (!canceled && !terminating && o.shouldCancel()) {
-        canceled = true;
-        terminate();
+      if (exited || canceled || terminating) return;
+      try {
+        if (o.shouldCancel()) {
+          canceled = true;
+          terminate();
+        }
+      } catch (err) {
+        fail(err);
       }
     }, CANCEL_POLL_MS);
 
@@ -85,10 +99,19 @@ export function runClaude(o: RunClaudeOptions): Promise<Outcome> {
       const event = parseLine(line);
       if (!event) return;
       tracker.push(event.raw);
-      o.onEvent(event);
+      try {
+        o.onEvent(event);
+      } catch (err) {
+        fail(err);
+      }
     });
     createInterface({ input: child.stderr! }).on('line', (line) => {
-      if (line.trim()) o.onEvent({ kind: 'stderr', text: line, raw: line });
+      if (!line.trim()) return;
+      try {
+        o.onEvent({ kind: 'stderr', text: line, raw: line });
+      } catch (err) {
+        fail(err);
+      }
     });
 
     child.on('error', (err) => {
@@ -98,6 +121,9 @@ export function runClaude(o: RunClaudeOptions): Promise<Outcome> {
     child.on('exit', (code) => {
       exited = true;
       exitCode = code;
+      clearInterval(poll);
+      for (const t of timers) clearTimeout(t);
+      timers = [];
       signalGroup(pid, 'SIGKILL');
       timers.push(setTimeout(() => settle(), DRAIN_GRACE_MS));
     });

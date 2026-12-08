@@ -37,6 +37,7 @@ if (mode === 'limit') {
 if (mode === 'hang') {
   const grandchild = spawn('sleep', ['600'], { stdio: 'inherit' });
   process.stderr.write(`GRANDCHILD ${grandchild.pid}\n`);
+  process.stderr.write(`SELF ${process.pid}\n`);
   out(init);
   setInterval(() => {}, 1000);
 }
