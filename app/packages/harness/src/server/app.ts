@@ -14,6 +14,8 @@ export interface ServerDeps {
   scheduler: Pick<Scheduler, 'tick'>;
   events: EventEmitter;
   staticDir: string | null;
+  port: number;
+  extraHosts?: string[];
 }
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -173,7 +175,23 @@ function streamRun(req: FastifyRequest, reply: FastifyReply, deps: ServerDeps, r
 
 export function buildServer(deps: ServerDeps): FastifyInstance {
   const { store, pm } = deps;
-  const app = Fastify();
+  const app = Fastify({ forceCloseConnections: true });
+
+  const currentPort = (): number => {
+    const addr = app.server.address();
+    return deps.port === 0 && addr && typeof addr === 'object' ? addr.port : deps.port;
+  };
+  app.addHook('onRequest', async (req, reply) => {
+    const port = currentPort();
+    const hosts = [`127.0.0.1:${port}`, `localhost:${port}`, ...(deps.extraHosts ?? [])];
+    if (!hosts.includes(req.headers.host ?? '')) return reply.status(403).send({ error: 'Zabranjen host.' });
+    const origin = req.headers.origin;
+    if (origin !== undefined && req.method !== 'GET' && req.method !== 'HEAD') {
+      if (origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`) {
+        return reply.status(403).send({ error: 'Zabranjeno poreklo zahteva.' });
+      }
+    }
+  });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message });

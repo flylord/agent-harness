@@ -45,7 +45,7 @@ const addEvent = (runId: number, text: string): RunEvent =>
   store.appendEvent({ runId, ts: new Date().toISOString(), kind: 'assistant', text, raw: null });
 
 async function build(staticDir: string | null = null): Promise<FastifyInstance> {
-  const server = buildServer({ store, pm, scheduler: { tick: async () => void ticks++ }, events, staticDir });
+  const server = buildServer({ store, pm, scheduler: { tick: async () => void ticks++ }, events, staticDir, port: 0, extraHosts: ['localhost:80'] });
   await server.ready();
   return server;
 }
@@ -266,6 +266,48 @@ describe('sse', () => {
     ctrl.abort();
     await pending;
     await new Promise((r) => setTimeout(r, 100));
+    expect(events.listenerCount('run-event')).toBe(0);
+  });
+});
+
+describe('guards', () => {
+  it('rejects a foreign Host with 403', async () => {
+    const res = await app.inject({ url: '/api/runs', headers: { host: 'evil.example:80' } });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('rejects a foreign Origin on POST with 403', async () => {
+    const run = makeRun();
+    const res = await app.inject({ method: 'POST', url: `/api/runs/${run.id}/stop`, headers: { origin: 'http://evil.example' } });
+    expect(res.statusCode).toBe(403);
+    expect(store.isCancelRequested(run.id)).toBe(false);
+  });
+
+  it('allows a same origin POST', async () => {
+    const run = makeRun();
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const port = (app.server.address() as { port: number }).port;
+    const res = await fetch(`http://127.0.0.1:${port}/api/runs/${run.id}/stop`, {
+      method: 'POST',
+      headers: { origin: `http://127.0.0.1:${port}` },
+    });
+    expect(res.status).toBe(200);
+    expect(store.isCancelRequested(run.id)).toBe(true);
+  });
+});
+
+describe('shutdown', () => {
+  it('close resolves while an SSE stream for a running run is open', async () => {
+    const run = makeRun();
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const port = (app.server.address() as { port: number }).port;
+    const res = await fetch(`http://127.0.0.1:${port}/api/runs/${run.id}/events`);
+    const reader = res.body!.getReader();
+    const pending = reader.read().catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 50));
+    await app.close();
+    await pending;
+    await new Promise((r) => setTimeout(r, 50));
     expect(events.listenerCount('run-event')).toBe(0);
   });
 });

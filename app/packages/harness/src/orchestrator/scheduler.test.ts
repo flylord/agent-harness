@@ -146,6 +146,16 @@ describe('Scheduler', () => {
     expect(claudeCalls).toBe(0);
   });
 
+  it('tick after stop launches nothing', async () => {
+    store.setSetting('enabled', true);
+    addLane();
+    const s = new Scheduler(deps());
+    await s.stop();
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(0);
+  });
+
   it('a failing lane does not stop the others', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     store.setSetting('enabled', true);

@@ -12,8 +12,9 @@ import { createMcpPmClient } from './pm/mcpClient.js';
 import { runClaude } from './runner/spawnClaude.js';
 import { buildServer } from './server/app.js';
 
-const SCHEDULER_STOP_CAP_MS = 10_000;
-const CANCEL_GRACE_MS = 8_000;
+const SCHEDULER_STOP_CAP_MS = 8_000;
+const CANCEL_GRACE_MS = 6_000;
+const HARD_EXIT_MS = 17_000;
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const dataDir = join(repoRoot, 'data');
@@ -51,7 +52,7 @@ async function main(): Promise<void> {
   const scheduler = new Scheduler(deps);
   scheduler.start();
 
-  const server = buildServer({ store, pm, scheduler, events, staticDir });
+  const server = buildServer({ store, pm, scheduler, events, staticDir, port: config.port });
   await server.listen({ host: '127.0.0.1', port: config.port });
   console.log(`harness sluša na http://127.0.0.1:${config.port}`);
 
@@ -59,6 +60,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
+    setTimeout(() => process.exit(0), HARD_EXIT_MS).unref();
     console.log(`${signal}: gašenje`);
     const stopped = scheduler.stop();
     await withCap(stopped, SCHEDULER_STOP_CAP_MS);

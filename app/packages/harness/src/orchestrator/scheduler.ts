@@ -48,6 +48,7 @@ export async function recoverLostRuns(deps: Deps): Promise<number> {
 
 export class Scheduler {
   private timer: NodeJS.Timeout | null = null;
+  private stopped = false;
   private readonly inFlight = new Map<number, Promise<void>>();
 
   constructor(
@@ -61,6 +62,7 @@ export class Scheduler {
   }
 
   async stop(): Promise<void> {
+    this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     await Promise.all([...this.inFlight.values()]);
@@ -68,6 +70,7 @@ export class Scheduler {
 
   async tick(): Promise<void> {
     const { store } = this.deps;
+    if (this.stopped) return;
     if (!isActive(store, this.deps.now())) return;
     for (const lane of store.listLanes()) {
       if (!lane.enabled || this.inFlight.has(lane.id) || store.runningRunForLane(lane.id)) continue;
