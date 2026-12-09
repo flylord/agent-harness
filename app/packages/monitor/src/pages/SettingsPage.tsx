@@ -44,11 +44,7 @@ export function SettingsPage() {
       <Loading query={settings} />
       {s && (
         <Card title="Agent">
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input className={checkbox} type="checkbox" checked={s.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ enabled: e.target.checked })} />
-            Agent on
-          </label>
-          <p className={`-mt-2 text-xs ${muted}`}>Off: the agent takes no tasks from any project. A task already started is finished.</p>
+          <p className={`text-xs ${muted}`}>The agent is turned on and off per project, on the project page. These hours apply to every project.</p>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-sm">
               <input className={checkbox} type="checkbox" checked={limitHours} onChange={(e) => setLimitHours(e.target.checked)} />

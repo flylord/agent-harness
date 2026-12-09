@@ -17,6 +17,7 @@ const project: Project = {
   inProgressListId: null,
   inReviewListId: null,
   blockedListId: null,
+  enabled: false,
 };
 
 let store: Store;
@@ -55,6 +56,32 @@ describe('projects', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('copies the old global switch into each project when adding the enabled column', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-store-'));
+    try {
+      const path = join(dir, 'db.sqlite');
+      const old = new DatabaseSync(path);
+      old.exec(`CREATE TABLE projects (pm_project_id INTEGER PRIMARY KEY, name TEXT NOT NULL, repo_path TEXT NOT NULL,
+        base_branch TEXT NOT NULL, check_command TEXT, in_progress_list_name TEXT NOT NULL, in_review_list_name TEXT NOT NULL)`);
+      old.exec(`INSERT INTO projects VALUES (1, 'P', '/repo', 'main', NULL, 'In Progress', 'In Review')`);
+      old.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+      old.exec(`INSERT INTO settings VALUES ('enabled', 'true')`);
+      old.close();
+      expect(openStore(path).getProject(1)?.enabled).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the switch on upsert and changes it only through setProjectEnabled', () => {
+    store.upsertProject(project);
+    store.setProjectEnabled(1, true);
+    store.upsertProject({ ...project, name: 'Q', enabled: false });
+    expect(store.getProject(1)?.enabled).toBe(true);
+    store.setProjectEnabled(1, false);
+    expect(store.getProject(1)?.enabled).toBe(false);
   });
 
   it('stores the blocked list id', () => {

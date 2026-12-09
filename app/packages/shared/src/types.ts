@@ -16,6 +16,7 @@ export interface Project {
   inProgressListId: number | null;
   inReviewListId: number | null;
   blockedListId?: number | null;
+  enabled?: boolean;
 }
 
 export interface Lane {

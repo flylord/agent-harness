@@ -8,6 +8,7 @@ import { Select } from '../components/Select';
 import { ProjectWizard } from '../components/ProjectWizard';
 import { api, useBlocks, useLanes, usePmLists, useProjects, useRuns } from '../lib/api';
 import { classifyBoard } from '../lib/board';
+import { ProjectSwitch } from '../components/ProjectSwitch';
 import { button, checkbox, ErrorText, link, Loading, muted, PageHeader } from '../lib/ui';
 import { ProjectCatalog } from './ProjectCatalog';
 
@@ -137,7 +138,10 @@ export function ProjectPage(): ReactElement {
   return (
     <div className="space-y-6">
       <PageHeader title={project.name} description={`${project.repoPath} · branch ${project.baseBranch}`}>
-        <button type="button" className={button} onClick={() => setWizard(true)}>Project settings</button>
+        <div className="flex items-start gap-4">
+          <ProjectSwitch project={project} />
+          <button type="button" className={button} onClick={() => setWizard(true)}>Project settings</button>
+        </div>
       </PageHeader>
       <nav className="flex gap-2 border-b border-gray-200 dark:border-gray-800">
         <button type="button" className={tabClass(tab === 'board')} onClick={() => setTab('board')}>Board</button>

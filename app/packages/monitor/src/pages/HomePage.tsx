@@ -6,6 +6,7 @@ import { AgentStatusBanner } from '../components/AgentStatusBanner';
 import { ProjectWizard } from '../components/ProjectWizard';
 import { useBlocks, useLanes, usePmLists, useProjects, useRuns } from '../lib/api';
 import { boardCounts, classifyBoard } from '../lib/board';
+import { ProjectSwitch } from '../components/ProjectSwitch';
 import { button, Empty, link, Loading, muted, primaryButton } from '../lib/ui';
 
 function ProjectCard({ project, onSetup }: { project: Project; onSetup: () => void }): ReactElement {
@@ -44,7 +45,10 @@ function ProjectCard({ project, onSetup }: { project: Project; onSetup: () => vo
         <Link to={`/projects/${project.pmProjectId}`} className={`${link} text-base`}>{project.name}</Link>
         <p className={`font-mono text-xs ${muted}`}>{project.repoPath}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-4">{body}</div>
+      <div className="flex flex-wrap items-center gap-4">
+        {body}
+        <ProjectSwitch project={project} />
+      </div>
     </section>
   );
 }

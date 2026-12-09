@@ -40,6 +40,7 @@ export interface Store {
   listBlocks(): Block[];
   getSetting<T>(key: string, fallback: T): T;
   setSetting(key: string, value: unknown): void;
+  setProjectEnabled(pmProjectId: number, enabled: boolean): void;
 }
 
 const toProject = (r: Row): Project => ({
@@ -53,6 +54,7 @@ const toProject = (r: Row): Project => ({
   inProgressListId: r.in_progress_list_id ?? null,
   inReviewListId: r.in_review_list_id ?? null,
   blockedListId: r.blocked_list_id ?? null,
+  enabled: r.enabled === 1,
 });
 
 const toLane = (r: Row): Lane => ({
@@ -98,6 +100,13 @@ export function openStore(path: string): Store {
   for (const col of ['in_progress_list_id', 'in_review_list_id', 'blocked_list_id']) {
     if (!projectColumns.has(col)) db.exec(`ALTER TABLE projects ADD COLUMN ${col} INTEGER`);
   }
+  if (!projectColumns.has('enabled')) {
+    db.exec('ALTER TABLE projects ADD COLUMN enabled INTEGER NOT NULL DEFAULT 0');
+    const global = db.prepare(`SELECT value FROM settings WHERE key = 'enabled'`).get() as { value: string } | undefined;
+    if (global?.value === 'true') {
+      db.exec('UPDATE projects SET enabled = 1');
+    }
+  }
 
   const all = (sql: string, ...args: any[]): Row[] => db.prepare(sql).all(...args) as Row[];
   const one = (sql: string, ...args: any[]): Row | null => (db.prepare(sql).get(...args) as Row | undefined) ?? null;
@@ -119,6 +128,9 @@ export function openStore(path: string): Store {
            in_progress_list_id = excluded.in_progress_list_id, in_review_list_id = excluded.in_review_list_id, blocked_list_id = excluded.blocked_list_id`,
         p.pmProjectId, p.name, p.repoPath, p.baseBranch, p.checkCommand, p.inProgressListName, p.inReviewListName, p.inProgressListId, p.inReviewListId, p.blockedListId ?? null,
       );
+    },
+    setProjectEnabled(pmProjectId, enabled) {
+      run('UPDATE projects SET enabled = ? WHERE pm_project_id = ?', enabled ? 1 : 0, pmProjectId);
     },
     listProjects: () => all('SELECT * FROM projects ORDER BY pm_project_id').map(toProject),
     getProject(id) {

@@ -44,3 +44,7 @@ Meni: Početna, Istorija rada, Podešavanja. U UI tekstu se ne koriste pojmovi "
 ## Testovi
 
 `lib/useRunEvents.test.ts` (jsdom), `lib/agentStatus.test.ts`, `lib/board.test.ts`, `lib/wizard.test.ts`. Stranice nemaju testove.
+
+## Prekidač po projektu
+
+`components/ProjectSwitch.tsx` uključuje i isključuje agenta za jedan projekat (`PUT /api/projects/:id/enabled`). Prikazan je na stranici projekta pored "Project settings", na svakoj kartici na Home i na završnom ekranu čarobnjaka. Globalnog prekidača nema: `agentStatus(settings, projects, lanes, runs, now)` daje `disabled` kad nijedan projekat nije uključen, a `noLanes` kad nijedan uključen projekat nema uključenu listu za agenta.

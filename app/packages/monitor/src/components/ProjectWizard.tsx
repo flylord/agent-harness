@@ -1,11 +1,12 @@
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Lane, Project } from '@harness/shared';
-import { api, usePmLists, useSettings } from '../lib/api';
+import { api, usePmLists, useProjects } from '../lib/api';
 import { button, ErrorText, Field, input, primaryButton } from '../lib/ui';
 import { emptyWizard, stepErrors, type WizardValues } from '../lib/wizard';
 import { AgentFields, HINT_AGENT_LIST } from './AgentFields';
 import { Modal } from './Modal';
+import { ProjectSwitch } from './ProjectSwitch';
 import { RepoPanel, useRepoStatus } from './RepoPanel';
 import { Select } from './Select';
 
@@ -35,9 +36,10 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
   const [done, setDone] = useState(false);
   const pmProjects = useQuery({ queryKey: ['pmProjects'], queryFn: api.pmProjects });
   const lists = usePmLists(v.pmProjectId);
-  const settings = useSettings();
+  const savedProjects = useProjects();
   const repo = useRepoStatus(v.repoPath.trim(), v.baseBranch.trim());
   const pmProject = pmProjects.data?.find((p) => p.id === v.pmProjectId);
+  const savedProject = savedProjects.data?.find((p) => p.pmProjectId === v.pmProjectId);
 
   const listOptions = (lists.data ?? []).map((l) => ({ value: l.id, label: l.name }));
   const set = (patch: Partial<WizardValues>): void => setV((old) => ({ ...old, ...patch }));
@@ -89,10 +91,6 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
       setDone(true);
     },
   });
-  const enable = useMutation({
-    mutationFn: () => api.saveSettings({ enabled: true }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['settings'] }),
-  });
 
   const next = (): void => {
     const e = stepErrors(step, v, lists.data ?? []);
@@ -115,13 +113,10 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
       <Modal open title="Project is set up" onClose={onClose}>
         <div className="space-y-4 p-6 text-sm">
           <p>When you put a task in the {listName(v.agentListId)} list, the agent picks it up within 2 minutes.</p>
-          {settings.data && !settings.data.enabled && (
-            <div className="space-y-2">
-              <p>The agent is currently off and takes no tasks.</p>
-              <button type="button" className={primaryButton} onClick={() => enable.mutate()} disabled={enable.isPending || enable.isSuccess}>
-                {enable.isSuccess ? 'Agent is on' : 'Turn agent on'}
-              </button>
-              <ErrorText error={enable.error} />
+          {savedProject && (
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+              <p>{savedProject.enabled ? 'The agent is on for this project.' : 'The agent is off for this project and takes no tasks from it.'}</p>
+              <ProjectSwitch project={savedProject} />
             </div>
           )}
           <button type="button" className={button} onClick={onClose}>Close</button>

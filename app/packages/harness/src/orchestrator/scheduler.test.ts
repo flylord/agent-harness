@@ -81,17 +81,13 @@ const flush = () => new Promise((r) => setTimeout(r, 20));
 const done: Outcome = { status: 'succeeded', error: null, costUsd: 0, resetsAt: null, sessionId: 's' };
 
 describe('isActive', () => {
-  it('is inactive when disabled', () => {
-    expect(isActive(store, at(12))).toBe(false);
-  });
-
-  it('is active when enabled without hours', () => {
-    store.setSetting('enabled', true);
+  it('is active without hours or pause, whatever the old global switch says', () => {
+    store.setSetting('enabled', false);
     expect(isActive(store, at(12))).toBe(true);
   });
 
   it('is inactive outside a same day window', () => {
-    store.setSetting('enabled', true);
+    store.setProjectEnabled(10, true);
     store.setSetting('workingHours', { start: '08:00', end: '20:00' });
     expect(isActive(store, at(21))).toBe(false);
     expect(isActive(store, at(9))).toBe(true);
@@ -99,7 +95,7 @@ describe('isActive', () => {
   });
 
   it('handles a window spanning midnight', () => {
-    store.setSetting('enabled', true);
+    store.setProjectEnabled(10, true);
     store.setSetting('workingHours', { start: '22:00', end: '06:00' });
     expect(isActive(store, at(23))).toBe(true);
     expect(isActive(store, at(5))).toBe(true);
@@ -107,13 +103,13 @@ describe('isActive', () => {
   });
 
   it('treats start equal to end as always active', () => {
-    store.setSetting('enabled', true);
+    store.setProjectEnabled(10, true);
     store.setSetting('workingHours', { start: '08:00', end: '08:00' });
     expect(isActive(store, at(3))).toBe(true);
   });
 
   it('is inactive until pausedUntil passes', () => {
-    store.setSetting('enabled', true);
+    store.setProjectEnabled(10, true);
     const now = at(12);
     store.setSetting('pausedUntil', now.getTime() / 1000 + 60);
     expect(isActive(store, now)).toBe(false);
@@ -124,7 +120,7 @@ describe('isActive', () => {
 
 describe('Scheduler interval', () => {
   it('logs a failing tick instead of raising an unhandled rejection', async () => {
-    store.setSetting('enabled', true);
+    store.setProjectEnabled(10, true);
     const unhandled: unknown[] = [];
     const onUnhandled = (e: unknown): void => void unhandled.push(e);
     process.on('unhandledRejection', onUnhandled);
@@ -145,7 +141,7 @@ describe('Scheduler interval', () => {
 
 describe('Scheduler', () => {
   it('starts only one run when ticked twice while it runs', async () => {
-    store.setSetting('enabled', true);
+    store.setProjectEnabled(10, true);
     addLane();
     const s = new Scheduler(deps());
     await s.tick();
@@ -159,11 +155,27 @@ describe('Scheduler', () => {
     expect(store.runningRuns()).toHaveLength(0);
   });
 
+  it('skips lanes of a disabled project and runs those of an enabled one', async () => {
+    store.upsertProject({ ...project, pmProjectId: 11, name: 'Other' });
+    pm.taskLists.set(11, [{ id: 500, name: 'Agent', finishedTask: false, tasks: [] }]);
+    addLane();
+    store.saveLane({ pmProjectId: 11, pmTaskListId: 500, name: 'o', model: 'sonnet', effort: 'high', enabled: true });
+    const s = new Scheduler(deps());
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(0);
+    store.setProjectEnabled(10, true);
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(1);
+    expect(pm.calls.some((c) => c.method === 'listTaskLists' && c.args[0] === 11)).toBe(false);
+  });
+
   it('does nothing when inactive or lane disabled', async () => {
     addLane();
     const s = new Scheduler(deps());
     await s.tick();
-    store.setSetting('enabled', true);
+    store.setProjectEnabled(10, true);
     store.saveLane({ id: 1, pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', model: 'sonnet', effort: 'high', enabled: false });
     await s.tick();
     await flush();
@@ -171,7 +183,7 @@ describe('Scheduler', () => {
   });
 
   it('tick after stop launches nothing', async () => {
-    store.setSetting('enabled', true);
+    store.setProjectEnabled(10, true);
     addLane();
     const s = new Scheduler(deps());
     await s.stop();
@@ -182,8 +194,11 @@ describe('Scheduler', () => {
 
   it('a failing lane does not stop the others', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    store.setSetting('enabled', true);
-    addLane({ pmProjectId: 99 });
+    store.upsertProject({ ...project, pmProjectId: 11, name: 'Broken' });
+    store.setProjectEnabled(10, true);
+    store.setProjectEnabled(11, true);
+    pm.taskLists.set(11, [{ id: 500, name: 'Agent', finishedTask: false, tasks: [{ id: 404, name: 'Missing', position: 1 }] }]);
+    store.saveLane({ pmProjectId: 11, pmTaskListId: 500, name: 'b', model: 'sonnet', effort: 'high', enabled: true });
     addLane();
     const s = new Scheduler(deps());
     await s.tick();
@@ -197,7 +212,7 @@ describe('Scheduler', () => {
   it('start ticks on the interval and stop clears it', async () => {
     vi.useFakeTimers();
     try {
-      store.setSetting('enabled', true);
+      store.setProjectEnabled(10, true);
       const s = new Scheduler(deps(), 1000);
       const tick = vi.spyOn(s, 'tick').mockResolvedValue();
       s.start();

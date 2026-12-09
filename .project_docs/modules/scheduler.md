@@ -11,14 +11,14 @@ Odlučuje kada i za koju liniju se pokreće run, bira task iz liste i oporavlja 
 
 ## Tok
 
-- `Scheduler.start()` pokreće `setInterval` na 120 s; prvi tick je posle 120 s, osim kad `PUT /api/settings` uključi harness (odmah zove `tick()`).
-- `tick()`: ako je zaustavljen ili `isActive` vraća false, ne radi ništa. Inače za svaku liniju koja je `enabled`, nije u `inFlight` i nema `running` run u bazi, zove `launch`.
+- `Scheduler.start()` pokreće `setInterval` na 120 s; prvi tick je posle 120 s, osim kad `PUT /api/projects/:id/enabled` uključi projekat (odmah zove `tick()`).
+- `tick()`: ako je zaustavljen ili `isActive` vraća false, ne radi ništa. Inače za svaku liniju koja je `enabled`, čiji je projekat uključen (`projects.enabled`), nije u `inFlight` i nema `running` run u bazi, zove `launch`.
 - `launch` skuplja ID-jeve taskova svih aktivnih runova kao zauzete i pokreće `runLaneOnce` bez čekanja; greška se samo loguje.
 - `stop()` zaustavlja interval i čeka sve `inFlight` obećanja.
 
 ## `isActive`
 
-Vraća false ako: `enabled` nije true, ili je sada pre `pausedUntil`, ili je lokalno vreme van `workingHours`. Prozor `start > end` prelazi ponoć; `start == end` znači uvek.
+Vraća false ako je sada pre `pausedUntil`, ili je lokalno vreme van `workingHours`. Prozor `start > end` prelazi ponoć; `start == end` znači uvek.
 
 ## `pickTask`
 

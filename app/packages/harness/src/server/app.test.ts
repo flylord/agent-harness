@@ -163,18 +163,15 @@ describe('lanes', () => {
 describe('settings', () => {
   it('returns defaults', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/settings' });
-    expect(res.json()).toEqual({ enabled: false, workingHours: null, pausedUntil: null });
+    expect(res.json()).toEqual({ workingHours: null, pausedUntil: null });
   });
 
-  it('stores enabled and workingHours', async () => {
-    const res = await app.inject({
-      method: 'PUT',
-      url: '/api/settings',
-      payload: { enabled: true, workingHours: { start: '08:00', end: '23:30' } },
-    });
+  it('stores workingHours and no longer accepts a global switch', async () => {
+    const res = await app.inject({ method: 'PUT', url: '/api/settings', payload: { workingHours: { start: '08:00', end: '23:30' } } });
     expect(res.statusCode).toBe(200);
-    expect(store.getSetting('enabled', false)).toBe(true);
     expect(store.getSetting('workingHours', null)).toEqual({ start: '08:00', end: '23:30' });
+    const global = await app.inject({ method: 'PUT', url: '/api/settings', payload: { enabled: true } });
+    expect(global.statusCode).toBe(400);
   });
 
   it('rejects malformed working hours', async () => {
@@ -501,5 +498,23 @@ describe('repo', () => {
     expect(again.statusCode).toBe(400);
     const plainHttp = await app.inject({ method: 'POST', url: '/api/repo-init', payload: { path: join(dir, 'n'), baseBranch: 'main', remoteUrl: 'http://example.com/a/b.git' } });
     expect(plainHttp.statusCode).toBe(400);
+  });
+});
+
+describe('project switch', () => {
+  it('turns a project on and off and ticks when turned on', async () => {
+    const on = await app.inject({ method: 'PUT', url: '/api/projects/10/enabled', payload: { enabled: true } });
+    expect(on.statusCode).toBe(200);
+    expect(on.json().enabled).toBe(true);
+    expect(store.getProject(10)?.enabled).toBe(true);
+    expect(ticks).toBe(1);
+    const off = await app.inject({ method: 'PUT', url: '/api/projects/10/enabled', payload: { enabled: false } });
+    expect(off.json().enabled).toBe(false);
+    expect(ticks).toBe(1);
+  });
+
+  it('rejects an unknown project and a non boolean', async () => {
+    expect((await app.inject({ method: 'PUT', url: '/api/projects/99/enabled', payload: { enabled: true } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'PUT', url: '/api/projects/10/enabled', payload: { enabled: 'yes' } })).statusCode).toBe(400);
   });
 });

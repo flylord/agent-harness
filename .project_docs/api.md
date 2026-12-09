@@ -45,8 +45,9 @@ Validacija linije: `model` iz `MODELS`, `effort` iz `EFFORTS`, projekat mora bit
 
 | Metod | Ruta | Opis |
 | --- | --- | --- |
-| GET | `/api/settings` | `{ enabled, workingHours, pausedUntil }` |
-| PUT | `/api/settings` | Menja `enabled` i/ili `workingHours` (`HH:MM`); `pausedUntil` je samo za čitanje (400). Uključivanje odmah pokreće `scheduler.tick()` |
+| GET | `/api/settings` | `{ workingHours, pausedUntil }` |
+| PUT | `/api/settings` | Menja `workingHours` (`HH:MM`); `pausedUntil` je samo za čitanje (400), a `enabled` se odbija (400) jer globalnog prekidača nema |
+| PUT | `/api/projects/:id/enabled` | `{ enabled }` uključuje ili isključuje agenta za projekat (404 za nepoznat projekat); uključivanje odmah pokreće `scheduler.tick()` |
 | GET | `/api/blocks` | Blokirani taskovi |
 | DELETE | `/api/blocks/:pmTaskId` | Odblokira task, 204 |
 

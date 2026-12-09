@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS projects (
   in_review_list_name TEXT NOT NULL,
   in_progress_list_id INTEGER,
   in_review_list_id INTEGER,
-  blocked_list_id INTEGER
+  blocked_list_id INTEGER,
+  enabled INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS lanes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

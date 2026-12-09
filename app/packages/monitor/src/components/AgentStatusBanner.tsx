@@ -1,8 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { agentStatus, type AgentStatus } from '../lib/agentStatus';
-import { api, useLanes, useProjects, useRuns, useSettings } from '../lib/api';
+import { useLanes, useProjects, useRuns, useSettings } from '../lib/api';
 import { useNow } from '../lib/useNow';
 import { ErrorText, link, primaryButton } from '../lib/ui';
 import { AgentListForm } from './AgentListForm';
@@ -28,32 +27,27 @@ const DOT: Record<AgentStatus['kind'], string> = {
 };
 
 export function AgentStatusBanner(): ReactElement | null {
-  const queryClient = useQueryClient();
   const settings = useSettings();
   const lanes = useLanes();
   const runs = useRuns();
   const now = useNow(true);
   const projects = useProjects();
   const [wizard, setWizard] = useState(false);
-  const enable = useMutation({
-    mutationFn: () => api.saveSettings({ enabled: true }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['settings'] }),
-  });
-  if (!settings.data || !lanes.data || !runs.data) {
-    return <ErrorText error={settings.error ?? lanes.error ?? runs.error} />;
+  if (!settings.data || !lanes.data || !runs.data || !projects.data) {
+    return <ErrorText error={settings.error ?? lanes.error ?? runs.error ?? projects.error} />;
   }
-  const unconfigured = projects.data?.find((p) => !lanes.data.some((l) => l.pmProjectId === p.pmProjectId));
-  const s = agentStatus(settings.data, lanes.data, runs.data, new Date(now));
+  const onCount = projects.data.filter((p) => p.enabled).length;
+  const unconfigured = projects.data.find((p) => !lanes.data.some((l) => l.pmProjectId === p.pmProjectId));
+  const s = agentStatus(settings.data, projects.data, lanes.data, runs.data, new Date(now));
 
   let text: ReactElement | string;
   let action: ReactElement | null = null;
   switch (s.kind) {
     case 'disabled':
-      text = 'The agent is off. It takes no tasks.';
-      action = <button type="button" className={primaryButton} onClick={() => enable.mutate()} disabled={enable.isPending}>Turn agent on</button>;
+      text = 'The agent is off in every project. Turn it on in the project you want it to work on.';
       break;
     case 'noLanes':
-      text = 'The agent is on, but has no list to take tasks from.';
+      text = 'The agent is on, but no project that is on has an enabled agent list.';
       action = <button type="button" className={primaryButton} onClick={() => setWizard(true)}>Set up project</button>;
       break;
     case 'paused':
@@ -77,7 +71,7 @@ export function AgentStatusBanner(): ReactElement | null {
       );
       break;
     case 'ready':
-      text = 'Ready. Checks the lists every 2 minutes.';
+      text = `Ready. On in ${onCount} of ${projects.data.length} ${projects.data.length === 1 ? 'project' : 'projects'}, checks the lists every 2 minutes.`;
       break;
   }
 
@@ -88,7 +82,6 @@ export function AgentStatusBanner(): ReactElement | null {
         <span>{text}</span>
       </p>
       {action}
-      <ErrorText error={enable.error} />
       {wizard && unconfigured && <AgentListForm project={unconfigured} onClose={() => setWizard(false)} />}
       {wizard && !unconfigured && <ProjectWizard onClose={() => setWizard(false)} />}
     </div>

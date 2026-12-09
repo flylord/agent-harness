@@ -12,7 +12,6 @@ const minutes = (hhmm: string): number => {
 };
 
 export function isActive(store: Store, now: Date): boolean {
-  if (!store.getSetting<boolean>('enabled', false)) return false;
   const pausedUntil = store.getSetting<number | null>('pausedUntil', null);
   if (pausedUntil !== null && now.getTime() / 1000 < pausedUntil) return false;
   const hours = store.getSetting<{ start: string; end: string } | null>('workingHours', null);
@@ -74,8 +73,9 @@ export class Scheduler {
     const { store } = this.deps;
     if (this.stopped) return;
     if (!isActive(store, this.deps.now())) return;
+    const enabledProjects = new Set(store.listProjects().filter((p) => p.enabled).map((p) => p.pmProjectId));
     for (const lane of store.listLanes()) {
-      if (!lane.enabled || this.inFlight.has(lane.id) || store.runningRunForLane(lane.id)) continue;
+      if (!lane.enabled || !enabledProjects.has(lane.pmProjectId) || this.inFlight.has(lane.id) || store.runningRunForLane(lane.id)) continue;
       this.launch(lane);
     }
   }

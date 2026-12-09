@@ -119,18 +119,15 @@ function parseLane(raw: unknown): Omit<LaneInput, 'id'> {
   };
 }
 
-function parseSettings(raw: unknown): { enabled?: boolean; workingHours?: { start: string; end: string } | null } {
+function parseSettings(raw: unknown): { workingHours?: { start: string; end: string } | null } {
   const b = asBody(raw);
   if ('pausedUntil' in b) {
     throw bad('Field "pausedUntil" is read only.');
   }
-  const out: { enabled?: boolean; workingHours?: { start: string; end: string } | null } = {};
   if ('enabled' in b) {
-    if (typeof b.enabled !== 'boolean') {
-      throw bad('Field "enabled" must be true or false.');
-    }
-    out.enabled = b.enabled;
+    throw bad('The agent is turned on per project, not globally.');
   }
+  const out: { workingHours?: { start: string; end: string } | null } = {};
   if ('workingHours' in b) {
     const w = b.workingHours;
     if (w === null) out.workingHours = null;
@@ -321,6 +318,22 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     return Array.isArray(req.body) ? projects : projects[0];
   });
 
+  app.put('/api/projects/:id/enabled', async (req) => {
+    const projectId = paramId((req.params as { id: string }).id);
+    if (!store.getProject(projectId)) {
+      throw new HttpError(404, 'Project is not set up.');
+    }
+    const enabled = asBody(req.body).enabled;
+    if (typeof enabled !== 'boolean') {
+      throw bad('Field "enabled" must be true or false.');
+    }
+    store.setProjectEnabled(projectId, enabled);
+    if (enabled) {
+      void deps.scheduler.tick().catch((err: unknown) => app.log.error(err));
+    }
+    return store.getProject(projectId);
+  });
+
   const validateLane = async (lane: Omit<LaneInput, 'id'>): Promise<void> => {
     const project = store.getProject(lane.pmProjectId);
     if (!project) {
@@ -400,16 +413,13 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
 
   const readSettings = () => ({
-    enabled: store.getSetting<boolean>('enabled', false),
     workingHours: store.getSetting<{ start: string; end: string } | null>('workingHours', null),
     pausedUntil: store.getSetting<number | null>('pausedUntil', null),
   });
   app.get('/api/settings', async () => readSettings());
   app.put('/api/settings', async (req) => {
     const patch = parseSettings(req.body);
-    if (patch.enabled !== undefined) store.setSetting('enabled', patch.enabled);
     if (patch.workingHours !== undefined) store.setSetting('workingHours', patch.workingHours);
-    if (patch.enabled) void deps.scheduler.tick().catch((err) => app.log.error(err));
     return readSettings();
   });
 

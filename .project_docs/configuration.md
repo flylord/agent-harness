@@ -19,7 +19,6 @@ Prazan ili nestring `pmUrl`/`pmToken` zaustavlja pokretanje sa greškom.
 
 Menjaju se iz GUI stranice Podešavanja preko `PUT /api/settings`, čuvaju se u tabeli `settings`:
 
-- `enabled`: glavni prekidač, podrazumevano isključen
 - `workingHours`: `{ start, end }` u `HH:MM` lokalnog vremena ili `null` (uvek); prozor može preći ponoć; `start == end` znači uvek
 - `pausedUntil`: postavlja ga harness posle limita, samo za čitanje
 

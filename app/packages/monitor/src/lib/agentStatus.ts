@@ -1,4 +1,4 @@
-import type { Lane, Run } from '@harness/shared';
+import type { Lane, Project, Run } from '@harness/shared';
 import type { Settings } from './api';
 
 export type AgentStatus =
@@ -27,11 +27,12 @@ export function inWorkingHours(hours: { start: string; end: string } | null, now
   return start < end ? current >= start && current < end : current >= start || current < end;
 }
 
-export function agentStatus(settings: Settings, lanes: Lane[], runs: Run[], now: Date): AgentStatus {
-  if (!settings.enabled) {
+export function agentStatus(settings: Settings, projects: Project[], lanes: Lane[], runs: Run[], now: Date): AgentStatus {
+  const on = new Set(projects.filter((p) => p.enabled).map((p) => p.pmProjectId));
+  if (on.size === 0) {
     return { kind: 'disabled' };
   }
-  if (!lanes.some((l) => l.enabled)) {
+  if (!lanes.some((l) => l.enabled && on.has(l.pmProjectId))) {
     return { kind: 'noLanes' };
   }
   if (settings.pausedUntil !== null && settings.pausedUntil * 1000 > now.getTime()) {

@@ -20,7 +20,6 @@ export interface PmTaskList {
 }
 
 export interface Settings {
-  enabled: boolean;
   workingHours: { start: string; end: string } | null;
   pausedUntil: number | null;
 }
@@ -81,10 +80,12 @@ export const api = {
     request<RepoStatus>(`/api/repo-status?path=${encodeURIComponent(path)}&branch=${encodeURIComponent(branch)}`),
   initRepo: (body: { path: string; baseBranch: string; remoteUrl: string | null }) =>
     request<RepoStatus>('/api/repo-init', { method: 'POST', body }),
+  setProjectEnabled: (pmProjectId: number, enabled: boolean) =>
+    request<Project>(`/api/projects/${pmProjectId}/enabled`, { method: 'PUT', body: { enabled } }),
   pmProjects: () => request<PmProject[]>('/api/pm/projects'),
   pmLists: (projectId: number) => request<PmTaskList[]>(`/api/pm/projects/${projectId}/lists`),
   settings: () => request<Settings>('/api/settings'),
-  saveSettings: (body: { enabled?: boolean; workingHours?: { start: string; end: string } | null }) =>
+  saveSettings: (body: { workingHours?: { start: string; end: string } | null }) =>
     request<Settings>('/api/settings', { method: 'PUT', body }),
   blocks: () => request<Block[]>('/api/blocks'),
   unblock: (pmTaskId: number) => request<void>(`/api/blocks/${pmTaskId}`, { method: 'DELETE' }),
