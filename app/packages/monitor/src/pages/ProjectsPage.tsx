@@ -53,14 +53,14 @@ function ProjectCard({ project, onSetup }: { project: Project; onSetup: () => vo
   );
 }
 
-export function HomePage(): ReactElement {
+export function ProjectsPage(): ReactElement {
   const projects = useProjects();
   const [wizard, setWizard] = useState(false);
   const [setup, setSetup] = useState<Project | null>(null);
   return (
     <div className="space-y-8">
       <p className="max-w-3xl text-base">
-        The agent takes tasks on its own from the PM list you assign to it, writes code on a separate branch and moves the task to your review list. You do the merge.
+        The agent takes tasks on its own from the PM list you assign to it. It plans first and asks when the task is unclear, then works in the project root, runs a review and commits on the checked out branch before it moves the task to your review list.
       </p>
       <AgentStatusBanner />
       <div className="space-y-4">

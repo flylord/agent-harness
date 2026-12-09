@@ -1,13 +1,16 @@
 import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { RunsPage } from './pages/RunsPage';
 import { RunPage } from './pages/RunPage';
-import { HomePage } from './pages/HomePage';
+import { DashboardPage } from './pages/DashboardPage';
+import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectPage } from './pages/ProjectPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useTheme } from './lib/useTheme';
 
 const links = [
-  { to: '/runs', label: 'Run history', end: false },
+  { to: '/', label: 'Dashboard', end: true },
+  { to: '/projects', label: 'Projects', end: false },
+  { to: '/runs', label: 'RUN history', end: false },
   { to: '/settings', label: 'Settings', end: false },
 ];
 
@@ -68,11 +71,11 @@ export function App() {
       </header>
       <main className="mx-auto max-w-6xl px-6 py-8">
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<DashboardPage />} />
           <Route path="/runs" element={<RunsPage />} />
           <Route path="/runs/:id" element={<RunPage />} />
-          <Route path="/lanes" element={<Navigate to="/" replace />} />
-          <Route path="/projects" element={<Navigate to="/" replace />} />
+          <Route path="/lanes" element={<Navigate to="/projects" replace />} />
+          <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/projects/:id/:tab" element={<ProjectPage />} />
           <Route path="/settings" element={<SettingsPage />} />

@@ -53,7 +53,7 @@ export function ProjectPage(): ReactElement {
   if (!project) {
     return (
       <p className="text-sm">
-        Project does not exist. <Link to="/" className={link}>Back to home</Link>
+        Project does not exist. <Link to="/projects" className={link}>Back to projects</Link>
       </p>
     );
   }

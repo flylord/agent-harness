@@ -15,16 +15,17 @@ React SPA za praćenje i podešavanje harnessa. Sav tekst je na engleskom.
 
 ## Stranice
 
-Meni: Početna, Istorija rada, Podešavanja. U UI tekstu se ne koriste pojmovi "linija" i "harness"; linija je "lista za agenta".
+Meni: Dashboard (`/`, i logo), Projects, RUN history, Settings. U UI tekstu se ne koriste pojmovi "linija" i "harness"; linija je "lista za agenta".
 
 | Ruta | Stranica | Sadržaj |
 | --- | --- | --- |
-| `/` | `HomePage` | Rečenica šta agent radi, `AgentStatusBanner` (status iz `agentStatus` sa razlogom i dugmetom), kartice projekata: bez liste za agenta "Nema liste za agenta" i "Nastavi" (`AgentListForm`), inače brojevi po kolonama table. "+ Dodaj projekat" otvara `ProjectWizard` |
+| `/` | `DashboardPage` | Aktivni runovi (`status = running`) grupisani po projektu (`groupActiveRuns` u `lib/activeRuns.ts`). Kartica pokazuje task, PM #, fazu, model, trajanje i poslednjih 5 nepraznih događaja preko `useRunEvents`, svaki u jednom redu; klik otvara `/runs/:id` sa punim logom. Iznad je `AgentStatusBanner` |
+| `/projects` | `ProjectsPage` | Rečenica šta agent radi, `AgentStatusBanner` (status iz `agentStatus` sa razlogom i dugmetom), kartice projekata: bez liste za agenta "Nema liste za agenta" i "Nastavi" (`AgentListForm`), inače brojevi po kolonama table. "+ Dodaj projekat" otvara `ProjectWizard` |
 | `/projects/:id` | `ProjectPage` | Tabovi Tabla i Katalog. Tabla (`classifyBoard`): Waiting for agent, Working, In review, Blocked. U zaglavlju svake kolone bira se PM lista: Waiting menja listu prve linije (ili je pravi), Working i In review menjaju statusne liste projekta, Blocked menja `blockedListId` (None znači da task ostaje u listi linije). Kolona prikazuje sve taskove izabrane liste; Working dodaje i taskove sa `running` runom, Blocked i blokirane taskove van liste. Ispod: liste za agenta sa uključivanjem, izmenom i "Dodaj još jednu listu" |
 | `/runs` | `RunsPage` | Istorija rada: runovi sa projektom, osvežava se na 5 s |
 | `/runs/:id` | `RunPage` | Detalji runa (osvežava se na 3 s dok je `running`), uživo log, dugme za zaustavljanje |
 | `/settings` | `SettingsPage` | Prekidač agenta, radno vreme, pauza, i blokirani taskovi čija je lista za agenta obrisana (`projectOfBlock` vraća `null`) |
-| `/lanes`, `/projects` | | Preusmeravaju na `/` |
+| `/lanes` | | Preusmerava na `/projects` |
 
 ## Logika
 
