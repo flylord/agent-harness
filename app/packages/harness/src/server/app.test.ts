@@ -40,6 +40,7 @@ const statusLists = () => [
 
 function makeRun(): Run {
   return store.createRun({
+    phase: 'implement',
     laneId: 1,
     pmTaskId: 7,
     taskName: 'Task',
@@ -252,7 +253,7 @@ describe('blocked list', () => {
     pm.taskLists.set(10, statusLists());
     await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), blockedListId: 103 } });
     const lane = store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', model: 'opus', effort: 'high', enabled: true });
-    const run = store.createRun({ laneId: lane.id, pmTaskId: 7, taskName: 'T', model: 'opus', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
+    const run = store.createRun({ phase: 'implement', laneId: lane.id, pmTaskId: 7, taskName: 'T', model: 'opus', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
     store.block(7, run.id, 'failed');
     const res = await app.inject({ method: 'DELETE', url: '/api/blocks/7' });
     expect(res.statusCode).toBe(204);

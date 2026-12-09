@@ -1,30 +1,33 @@
 import { join } from 'node:path';
-import type { Lane, Project, Run, RunEvent, RunStatus } from '@harness/shared';
+import type { Lane, Project, Run, RunEvent, RunPhase, RunStatus } from '@harness/shared';
 import type { Store } from '../db/store.js';
 import type { PmClient, PmTaskList } from '../pm/client.js';
 import type { HarnessConfig } from '../config.js';
 import { pickTask } from '../scheduler/pickTask.js';
 import { buildClaudeArgs, writeMcpConfig } from '../runner/claudeArgs.js';
-import { buildPrompt, parseQuestions, SYSTEM_APPEND } from '../runner/prompt.js';
+import { buildPrompt, buildReviewPrompt, IMPLEMENT_SYSTEM_APPEND, parsePlan, parseQuestions, parseReview, PLAN_SYSTEM_APPEND, REVIEW_SYSTEM_APPEND, type WorkContext } from '../runner/prompt.js';
 import type { runClaude } from '../runner/spawnClaude.js';
 import type { Outcome } from '../runner/parseClaude.js';
-import type { commitAll, hasChanges, prepareWorktree, protectedChanges, runCheck } from '../git/workspace.js';
-import { failureComment, limitComment, questionsComment, protectedAfterReason, protectedBeforeReason, protectedCommittedReason, shutdownComment, successComment } from './comments.js';
+import type { commitAll, currentBranch, ensureGitignoreLine, hasChanges, protectedChanges, protectedSnapshot, runCheck, ProtectedSnapshot } from '../git/workspace.js';
+import { failureComment, limitComment, planComment, questionsComment, protectedAfterReason, protectedCommittedReason, shutdownComment, successComment } from './comments.js';
 
 export const RUN_TIMEOUT_MS = 2_700_000;
 export const CHECK_TIMEOUT_MS = 600_000;
 const LIMIT_FALLBACK_S = 3600;
+export const REVIEWS_DIR = 'docs/reviews/';
 
 export interface Deps {
   store: Store;
   pm: PmClient;
   runClaude: typeof runClaude;
   git: {
-    prepareWorktree: typeof prepareWorktree;
+    currentBranch: typeof currentBranch;
     hasChanges: typeof hasChanges;
+    protectedSnapshot: typeof protectedSnapshot;
     protectedChanges: typeof protectedChanges;
     runCheck: typeof runCheck;
     commitAll: typeof commitAll;
+    ensureGitignoreLine: typeof ensureGitignoreLine;
   };
   config: HarnessConfig;
   now: () => Date;
@@ -48,11 +51,27 @@ export function resolveStatusLists(lists: PmTaskList[], project: Project): { inP
 }
 
 type Verdict =
-  | { kind: 'success'; commitHash: string; checkOutput: string }
+  | { kind: 'success'; commitHash: string; checkOutput: string; review: ReviewSummary }
   | { kind: 'failure'; status: RunStatus; reason: string; checkOutput: string | null }
   | { kind: 'questions'; questions: string }
   | { kind: 'limited'; resetsAt: number }
   | { kind: 'shutdown' };
+
+interface ReviewSummary {
+  verdict: string;
+  shouldImprove: string | null;
+  reportPath: string;
+}
+
+interface PhaseResult {
+  outcome: Outcome;
+  report: string;
+}
+
+const failure = (reason: string, checkOutput: string | null = null): Verdict => ({ kind: 'failure', status: 'failed', reason, checkOutput });
+
+export const dirtyRootReason = (root: string): string =>
+  `The project root ${root} has uncommitted changes. The run did not start. Commit or stash them before unblocking the task.`;
 
 export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<number>): Promise<Run | null> {
   const { store, pm, git } = deps;
@@ -62,14 +81,19 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
   }
 
   const picked = await pickTask(pm, lane, store.blockedTaskIds(), busyTaskIds);
-  if (!picked) return null;
+  if (!picked) {
+    return null;
+  }
   const task = await pm.getTask(picked.id);
-  if (task.taskListId !== lane.pmTaskListId) return null;
+  if (task.taskListId !== lane.pmTaskListId) {
+    return null;
+  }
   const lists = resolveStatusLists(await pm.listTaskLists(lane.pmProjectId), project);
   const taskComments = await pm.listComments(task.id);
 
   await pm.moveTask(task.id, lists.inProgress);
   const blockedList = project.blockedListId ?? lane.pmTaskListId;
+  const root = project.repoPath;
 
   const emit = (runId: number, kind: RunEvent['kind'], text: string, raw: unknown = null): void => {
     deps.onEvent(store.appendEvent({ runId, ts: deps.now().toISOString(), kind, text, raw }));
@@ -83,13 +107,16 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       pmErrors.push(text);
       try {
         emit(runId, 'harness', text);
-      } catch {
-        return;
+      } catch (inner) {
+        if (!(inner instanceof Error)) {
+          throw inner;
+        }
       }
     }
   };
-  const newRun = (branch: string, worktreePath: string): Run =>
+  const newRun = (phase: RunPhase, branch: string): Run =>
     store.createRun({
+      phase,
       laneId: lane.id,
       pmTaskId: task.id,
       taskName: task.name,
@@ -97,58 +124,120 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       effort: lane.effort,
       startedAt: deps.now().toISOString(),
       branch,
-      worktreePath,
+      worktreePath: root,
     });
 
-  let worktree: { path: string; branch: string };
+  let ctx: WorkContext;
+  let snapshot: ProtectedSnapshot;
+  let dirty: boolean;
   try {
-    worktree = await git.prepareWorktree(project.repoPath, project.baseBranch, task.id);
+    ctx = { root, branch: await git.currentBranch(root) };
+    dirty = await git.hasChanges(root);
+    snapshot = await git.protectedSnapshot(root);
   } catch (err) {
-    const reason = `could not create the worktree: ${message(err)}`;
-    const run = newRun(`agent/task-${task.id}`, join(project.repoPath, '.agent-worktrees', `task-${task.id}`));
-    store.block(task.id, run.id, reason);
-    await pmWrite(run.id, 'moving the task to the blocked list', () => pm.moveTask(task.id, blockedList));
-    await pmWrite(run.id, 'comment', () => pm.addComment(task.id, failureComment(run, reason, null)));
-    store.finishRun(run.id, 'failed', [reason, ...pmErrors].join('\n'), null);
-    return store.getRun(run.id);
+    const run = newRun('plan', '');
+    return finalize(deps, run, task, lane, lists, blockedList, failure(`could not read the project root: ${message(err)}`), null, '', pmWrite, pmErrors);
   }
 
-  const run = newRun(worktree.branch, worktree.path);
-  let outcome: Outcome = { status: 'failed', error: null, costUsd: null, resetsAt: null, sessionId: null };
-  let agentReport = '';
-  let verdict: Verdict;
-  try {
-    emit(run.id, 'harness', `task moved to list ${project.inProgressListName}`);
-    emit(run.id, 'harness', `worktree ready: ${worktree.path}`);
-    const preExisting = await git.protectedChanges(worktree.path, project.baseBranch);
-    if (preExisting.length > 0) {
-      verdict = { kind: 'failure', status: 'failed', reason: protectedBeforeReason(preExisting), checkOutput: null };
-    } else {
-      const mcpConfigPath = writeMcpConfig(join(deps.config.dataDir, 'mcp', `run-${run.id}`), deps.config.pmUrl, deps.config.pmToken);
-      outcome = await deps.runClaude({
-        bin: deps.config.claudeBin,
-        cwd: worktree.path,
-        args: buildClaudeArgs({
-          model: lane.model,
-          effort: lane.effort,
-          prompt: buildPrompt(task, taskComments, project),
-          mcpConfigPath,
-          systemAppend: SYSTEM_APPEND,
-        }),
-        timeoutMs: RUN_TIMEOUT_MS,
-        onEvent: (e) => {
-          if (e.kind === 'result') agentReport = e.text;
-          emit(run.id, e.kind, e.text, e.raw);
-        },
-        shouldCancel: () => store.isCancelRequested(run.id),
-      });
-      const questions = outcome.status === 'succeeded' || outcome.status === 'failed' ? parseQuestions(agentReport) : null;
-      verdict = questions !== null ? { kind: 'questions', questions } : await judge(deps, project, task, run.id, worktree.path, outcome, (t) => emit(run.id, 'harness', t));
+  const runPhase = async (run: Run, prompt: string, systemAppend: string): Promise<PhaseResult> => {
+    let report = '';
+    const mcpConfigPath = writeMcpConfig(join(deps.config.dataDir, 'mcp', `run-${run.id}`), deps.config.pmUrl, deps.config.pmToken);
+    const outcome = await deps.runClaude({
+      bin: deps.config.claudeBin,
+      cwd: root,
+      args: buildClaudeArgs({ phase: run.phase, model: lane.model, effort: lane.effort, prompt, mcpConfigPath, systemAppend }),
+      timeoutMs: RUN_TIMEOUT_MS,
+      onEvent: (e) => {
+        if (e.kind === 'result') {
+          report = e.text;
+        }
+        emit(run.id, e.kind, e.text, e.raw);
+      },
+      shouldCancel: () => store.isCancelRequested(run.id),
+    });
+    return { outcome, report };
+  };
+
+  const planRun = newRun('plan', ctx.branch);
+  emit(planRun.id, 'harness', `task moved to list ${project.inProgressListName}`);
+  emit(planRun.id, 'harness', `working in ${root} on branch ${ctx.branch}`);
+  if (dirty) {
+    return finalize(deps, planRun, task, lane, lists, blockedList, failure(dirtyRootReason(root)), null, '', pmWrite, pmErrors);
+  }
+  let plan: string;
+  {
+    let verdict: Verdict | null = null;
+    let result: PhaseResult = { outcome: emptyOutcome(), report: '' };
+    try {
+      result = await runPhase(planRun, buildPrompt(task, taskComments, project, ctx, null), PLAN_SYSTEM_APPEND);
+      verdict = await afterPlan(deps, root, snapshot, planRun.id, result);
+    } catch (err) {
+      verdict = failure(message(err));
     }
-  } catch (err) {
-    verdict = { kind: 'failure', status: 'failed', reason: message(err), checkOutput: null };
+    const parsed = verdict === null ? parsePlan(result.report) : null;
+    if (verdict !== null || parsed === null) {
+      return finalize(deps, planRun, task, lane, lists, blockedList, verdict ?? failure('the planning run returned neither questions nor a plan'), result.outcome, result.report, pmWrite, pmErrors);
+    }
+    plan = parsed;
+    await pmWrite(planRun.id, 'comment', () => pm.addComment(task.id, planComment(planRun, plan)));
+    store.finishRun(planRun.id, 'succeeded', null, result.outcome.costUsd);
   }
 
+  const implementRun = newRun('implement', ctx.branch);
+  let implementReport = '';
+  let checkOutput = '';
+  {
+    let verdict: Verdict | null = null;
+    let result: PhaseResult = { outcome: emptyOutcome(), report: '' };
+    try {
+      result = await runPhase(implementRun, buildPrompt(task, taskComments, project, ctx, plan), IMPLEMENT_SYSTEM_APPEND);
+      const judged = await afterImplement(deps, project, root, snapshot, implementRun.id, result, (t) => emit(implementRun.id, 'harness', t));
+      verdict = judged.verdict;
+      checkOutput = judged.checkOutput;
+    } catch (err) {
+      verdict = failure(message(err));
+    }
+    if (verdict !== null) {
+      return finalize(deps, implementRun, task, lane, lists, blockedList, verdict, result.outcome, result.report, pmWrite, pmErrors);
+    }
+    implementReport = result.report;
+    store.finishRun(implementRun.id, 'succeeded', null, result.outcome.costUsd);
+  }
+
+  const reviewRun = newRun('review', ctx.branch);
+  const reportPath = `${REVIEWS_DIR}task-${task.id}-run-${reviewRun.id}.md`;
+  let verdict: Verdict;
+  let result: PhaseResult = { outcome: emptyOutcome(), report: '' };
+  try {
+    if (await git.ensureGitignoreLine(root, REVIEWS_DIR)) {
+      emit(reviewRun.id, 'harness', `added ${REVIEWS_DIR} to .gitignore`);
+    }
+    result = await runPhase(reviewRun, buildReviewPrompt(task, project, plan, reportPath), REVIEW_SYSTEM_APPEND);
+    verdict = await afterReview(deps, task, root, snapshot, reviewRun.id, result, reportPath, checkOutput, (t) => emit(reviewRun.id, 'harness', t));
+  } catch (err) {
+    verdict = failure(message(err), checkOutput);
+  }
+  return finalize(deps, reviewRun, task, lane, lists, blockedList, verdict, result.outcome, implementReport, pmWrite, pmErrors);
+}
+
+function emptyOutcome(): Outcome {
+  return { status: 'failed', error: null, costUsd: null, resetsAt: null, sessionId: null };
+}
+
+async function finalize(
+  deps: Deps,
+  run: Run,
+  task: { id: number },
+  lane: Lane,
+  lists: { inReview: number },
+  blockedList: number,
+  verdict: Verdict,
+  outcome: Outcome | null,
+  agentReport: string,
+  pmWrite: (runId: number, label: string, fn: () => Promise<void>) => Promise<void>,
+  pmErrors: string[],
+): Promise<Run | null> {
+  const { store, pm } = deps;
   let status: RunStatus = 'failed';
   let error: string | null = null;
   let writeError: string | null = null;
@@ -167,7 +256,7 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       status = 'succeeded';
       await pmWrite(run.id, 'moving to review', () => pm.moveTask(task.id, lists.inReview));
       await pmWrite(run.id, 'comment', () =>
-        pm.addComment(task.id, successComment(run, verdict.commitHash, verdict.checkOutput, agentReport)),
+        pm.addComment(task.id, successComment(run, verdict.commitHash, verdict.checkOutput, agentReport, verdict.review)),
       );
     } else if (verdict.kind === 'questions') {
       status = 'blocked';
@@ -177,7 +266,7 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       await pmWrite(run.id, 'comment', () => pm.addComment(task.id, questionsComment(run, verdict.questions)));
     } else if (verdict.kind === 'limited') {
       status = 'limited';
-      error = outcome.error;
+      error = outcome?.error ?? null;
       guard(() => store.setSetting('pausedUntil', verdict.resetsAt));
       await pmWrite(run.id, 'moving the task back', () => pm.moveTask(task.id, lane.pmTaskListId));
       await pmWrite(run.id, 'comment', () => pm.addComment(task.id, limitComment(verdict.resetsAt, run)));
@@ -197,22 +286,16 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     noteWriteError(err);
   } finally {
     const fullError = [error, writeError, ...pmErrors].filter((e): e is string => !!e).join('\n') || null;
-    store.finishRun(run.id, status, fullError, outcome.costUsd);
+    store.finishRun(run.id, status, fullError, outcome?.costUsd ?? null);
   }
   return store.getRun(run.id);
 }
 
-async function judge(
-  deps: Deps,
-  project: Project,
-  task: { id: number; name: string },
-  runId: number,
-  path: string,
-  outcome: Outcome,
-  note: (text: string) => void,
-): Promise<Verdict> {
+function judgeOutcome(deps: Deps, runId: number, outcome: Outcome): Verdict | null {
   if (outcome.status === 'canceled') {
-    if (deps.store.cancelReason(runId) === 'shutdown') return { kind: 'shutdown' };
+    if (deps.store.cancelReason(runId) === 'shutdown') {
+      return { kind: 'shutdown' };
+    }
     return { kind: 'failure', status: 'canceled', reason: 'stopped by hand', checkOutput: null };
   }
   if (outcome.status === 'limited') {
@@ -220,30 +303,102 @@ async function judge(
     return { kind: 'limited', resetsAt };
   }
   if (outcome.status === 'failed') {
-    return { kind: 'failure', status: 'failed', reason: outcome.error ?? 'the agent failed', checkOutput: null };
+    return failure(outcome.error ?? 'the agent failed');
   }
+  return null;
+}
 
-  const protectedPaths = await deps.git.protectedChanges(path, project.baseBranch);
-  if (protectedPaths.length > 0) {
-    return { kind: 'failure', status: 'failed', reason: protectedAfterReason(protectedPaths), checkOutput: null };
+function questionsOf(result: PhaseResult): Verdict | null {
+  if (result.outcome.status !== 'succeeded' && result.outcome.status !== 'failed') {
+    return null;
   }
-  if (!(await deps.git.hasChanges(path))) {
-    return { kind: 'failure', status: 'failed', reason: 'the agent did not change any file', checkOutput: null };
+  const questions = parseQuestions(result.report);
+  return questions === null ? null : { kind: 'questions', questions };
+}
+
+async function afterPlan(deps: Deps, root: string, snapshot: ProtectedSnapshot, runId: number, result: PhaseResult): Promise<Verdict | null> {
+  const outcomeVerdict = judgeOutcome(deps, runId, result.outcome);
+  if (outcomeVerdict !== null && outcomeVerdict.kind !== 'failure') {
+    return outcomeVerdict;
   }
-  const check = await deps.git.runCheck(path, project.checkCommand, CHECK_TIMEOUT_MS);
+  const changed = await deps.git.protectedChanges(root, snapshot);
+  if (changed.length > 0) {
+    return failure(protectedAfterReason(changed));
+  }
+  if (await deps.git.hasChanges(root)) {
+    return failure('the planning run changed files in the project root. Clean the project root by hand before unblocking the task.');
+  }
+  return questionsOf(result) ?? outcomeVerdict;
+}
+
+async function afterImplement(
+  deps: Deps,
+  project: Project,
+  root: string,
+  snapshot: ProtectedSnapshot,
+  runId: number,
+  result: PhaseResult,
+  note: (text: string) => void,
+): Promise<{ verdict: Verdict | null; checkOutput: string }> {
+  const questions = questionsOf(result);
+  if (questions !== null) {
+    return { verdict: questions, checkOutput: '' };
+  }
+  const outcomeVerdict = judgeOutcome(deps, runId, result.outcome);
+  if (outcomeVerdict !== null) {
+    return { verdict: outcomeVerdict, checkOutput: '' };
+  }
+  const changed = await deps.git.protectedChanges(root, snapshot);
+  if (changed.length > 0) {
+    return { verdict: failure(protectedAfterReason(changed)), checkOutput: '' };
+  }
+  if (!(await deps.git.hasChanges(root))) {
+    return { verdict: failure('the agent did not change any file'), checkOutput: '' };
+  }
+  const check = await deps.git.runCheck(root, project.checkCommand, CHECK_TIMEOUT_MS);
   note(`check ${check.ok ? 'passed' : 'failed'}`);
   if (!check.ok) {
-    return { kind: 'failure', status: 'failed', reason: 'the project check failed', checkOutput: check.output };
+    return { verdict: failure('the project check failed', check.output), checkOutput: check.output };
   }
-  const beforeCommit = await deps.git.protectedChanges(path, project.baseBranch);
-  if (beforeCommit.length > 0) {
-    return { kind: 'failure', status: 'failed', reason: protectedAfterReason(beforeCommit), checkOutput: check.output };
+  const afterCheck = await deps.git.protectedChanges(root, snapshot);
+  if (afterCheck.length > 0) {
+    return { verdict: failure(protectedAfterReason(afterCheck), check.output), checkOutput: check.output };
   }
-  const commitHash = await deps.git.commitAll(path, `agent: ${task.name} (#${task.id})`);
+  return { verdict: null, checkOutput: check.output };
+}
+
+async function afterReview(
+  deps: Deps,
+  task: { id: number; name: string },
+  root: string,
+  snapshot: ProtectedSnapshot,
+  runId: number,
+  result: PhaseResult,
+  reportPath: string,
+  checkOutput: string,
+  note: (text: string) => void,
+): Promise<Verdict> {
+  const outcomeVerdict = judgeOutcome(deps, runId, result.outcome);
+  if (outcomeVerdict !== null) {
+    return outcomeVerdict;
+  }
+  const changed = await deps.git.protectedChanges(root, snapshot);
+  if (changed.length > 0) {
+    return failure(protectedAfterReason(changed), checkOutput);
+  }
+  const review = parseReview(result.report);
+  note(`review verdict: ${review.verdict ?? 'missing'}`);
+  if (review.verdict === null) {
+    return failure(`the review returned no verdict. Report: ${reportPath}`, checkOutput);
+  }
+  if (review.verdict === 'NOT READY') {
+    return failure(`the review found the work NOT READY. Report: ${reportPath}\nMust fix:\n${review.mustFix ?? 'not listed'}`, checkOutput);
+  }
+  const commitHash = await deps.git.commitAll(root, `agent: ${task.name} (#${task.id})`);
   note(`commit ${commitHash}`);
-  const committed = await deps.git.protectedChanges(path, project.baseBranch);
+  const committed = await deps.git.protectedChanges(root, snapshot);
   if (committed.length > 0) {
-    return { kind: 'failure', status: 'failed', reason: protectedCommittedReason(commitHash, committed), checkOutput: check.output };
+    return failure(protectedCommittedReason(commitHash, committed), checkOutput);
   }
-  return { kind: 'success', commitHash, checkOutput: check.output };
+  return { kind: 'success', commitHash, checkOutput, review: { verdict: review.verdict, shouldImprove: review.shouldImprove, reportPath } };
 }

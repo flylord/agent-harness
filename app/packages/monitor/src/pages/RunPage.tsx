@@ -71,6 +71,8 @@ export function RunPage() {
           </div>
           <Card>
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+              <dt className={muted}>Phase</dt>
+              <dd>{r.phase}</dd>
               <dt className={muted}>Status</dt>
               <dd>
                 <StatusBadge status={r.status} />
@@ -85,7 +87,7 @@ export function RunPage() {
               <dd className="font-mono">{formatDuration(runDuration(r.startedAt, r.finishedAt, now))}</dd>
               <dt className={muted}>Branch</dt>
               <dd className="font-mono">{r.branch}</dd>
-              <dt className={muted}>Worktree</dt>
+              <dt className={muted}>Directory</dt>
               <dd className="font-mono">{r.worktreePath}</dd>
               {r.error && (
                 <>

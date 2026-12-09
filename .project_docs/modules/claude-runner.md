@@ -6,14 +6,22 @@ Sastavlja prompt i argumente, pokreće Claude Code CLI, prevodi stream-json izla
 
 ## Ključni fajlovi
 
-- `app/packages/harness/src/runner/prompt.ts`: `buildPrompt`, `SYSTEM_APPEND`
+- `app/packages/harness/src/runner/prompt.ts`: `buildPrompt`, `buildReviewPrompt`, `PLAN_SYSTEM_APPEND`, `IMPLEMENT_SYSTEM_APPEND`, `REVIEW_SYSTEM_APPEND`, `parseQuestions`, `parsePlan`, `parseReview`
 - `app/packages/harness/src/runner/claudeArgs.ts`: `buildClaudeArgs`, `childEnv`, `writeMcpConfig`
 - `app/packages/harness/src/runner/spawnClaude.ts`: `runClaude`
 - `app/packages/harness/src/runner/parseClaude.ts`: `parseLine`, `OutcomeTracker`
 
 ## Prompt
 
-`buildPrompt` sadrži naslov, ID taska, projekat, granu `agent/task-<id>`, osnovnu granu, napomenu da su dokumenti projekta dostupni preko `pm` MCP alata, opis taska i komentare od najstarijeg. `SYSTEM_APPEND` (preko `--append-system-prompt`) kaže agentu da radi bez nadzora, ne staje ranije, ne komituje, ne pushuje, ne koristi SSH, ne menja ništa van radnog direktorijuma i na kraju piše izveštaj.
+`buildPrompt` sadrži naslov, ID taska, projekat, root projekta i granu, napomenu da su putanje iz taska relativne u odnosu na root, da su dokumenti projekta dostupni preko `pm` MCP alata, opis taska, komentare od najstarijeg i, za implementaciju, odobren plan.
+
+System prompt (preko `--append-system-prompt`) zavisi od faze. Sve faze kažu da run ide bez nadzora, bez commita, pusha i SSH, i bez izmena van radnog direktorijuma, `.mcp.json` i `.claude/`.
+
+- `PLAN_SYSTEM_APPEND`: bez izmena fajlova; skill `superpowers:brainstorming` prilagođen radu bez nadzora; sva pitanja odjednom, numerisana, sa predloženim odgovorom, samo za ono što se ne vidi iz taska, komentara, dokumenata ni koda; izlaz je blok `<questions>` ili blok `<plan>`.
+- `IMPLEMENT_SYSTEM_APPEND`: radi po planu; za ono što task, komentari ni plan ne pokrivaju ne pogađa nego vraća `<questions>`; na kraju izveštaj.
+- `REVIEW_SYSTEM_APPEND`: bez izmena osim izveštaja; nikad ne pita korisnika; završna poruka ima `<verdict>`, `<must_fix>` i `<should_improve>`.
+
+`buildReviewPrompt` počinje sa `/attack-review implementation`, jer skill ima `disable-model-invocation: true` i radi samo na eksplicitan poziv. Dodaje task kao zahteve, plan i putanju izveštaja. Provereno 2026-12-09: `claude -p` pokreće korisnički skill tim pozivom.
 
 ## Argumenti
 

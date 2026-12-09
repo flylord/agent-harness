@@ -37,8 +37,12 @@ export interface Lane {
   enabled: boolean;
 }
 
+export const RUN_PHASES = ['plan', 'implement', 'review'] as const;
+export type RunPhase = (typeof RUN_PHASES)[number];
+
 export interface Run {
   id: number;
+  phase: RunPhase;
   laneId: number;
   pmTaskId: number;
   taskName: string;

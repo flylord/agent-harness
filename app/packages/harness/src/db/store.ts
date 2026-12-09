@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { CatalogJob, Effort, Lane, Model, Project, Run, RunEvent, RunStatus } from '@harness/shared';
+import type { CatalogJob, Effort, Lane, Model, Project, Run, RunEvent, RunPhase, RunStatus } from '@harness/shared';
 import { SCHEMA } from './schema.js';
 
 type Row = Record<string, any>;
@@ -28,6 +28,7 @@ export interface Store {
   getRun(id: number): Run | null;
   listRuns(limit: number): Run[];
   runningRunForLane(laneId: number): Run | null;
+  runningRunForProject(pmProjectId: number): Run | null;
   runningRuns(): Run[];
   appendEvent(e: Omit<RunEvent, 'seq'>): RunEvent;
   eventsAfter(runId: number, seq: number): RunEvent[];
@@ -72,6 +73,7 @@ const toLane = (r: Row): Lane => ({
 
 const toRun = (r: Row): Run => ({
   id: r.id,
+  phase: r.phase as RunPhase,
   laneId: r.lane_id,
   pmTaskId: r.pm_task_id,
   taskName: r.task_name,
@@ -103,6 +105,8 @@ export function openStore(path: string): Store {
   for (const col of ['in_progress_list_id', 'in_review_list_id', 'blocked_list_id']) {
     if (!projectColumns.has(col)) db.exec(`ALTER TABLE projects ADD COLUMN ${col} INTEGER`);
   }
+  const runColumns = new Set((db.prepare('PRAGMA table_info(runs)').all() as Row[]).map((c) => c.name));
+  if (!runColumns.has('phase')) db.exec(`ALTER TABLE runs ADD COLUMN phase TEXT NOT NULL DEFAULT 'implement'`);
   if (!projectColumns.has('enabled')) {
     db.exec('ALTER TABLE projects ADD COLUMN enabled INTEGER NOT NULL DEFAULT 0');
     const global = db.prepare(`SELECT value FROM settings WHERE key = 'enabled'`).get() as { value: string } | undefined;
@@ -177,9 +181,9 @@ export function openStore(path: string): Store {
 
     createRun(r) {
       const res = run(
-        `INSERT INTO runs (lane_id, pm_task_id, task_name, model, effort, status, started_at, branch, worktree_path)
-         VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
-        r.laneId, r.pmTaskId, r.taskName, r.model, r.effort, r.startedAt, r.branch, r.worktreePath,
+        `INSERT INTO runs (phase, lane_id, pm_task_id, task_name, model, effort, status, started_at, branch, worktree_path)
+         VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
+        r.phase, r.laneId, r.pmTaskId, r.taskName, r.model, r.effort, r.startedAt, r.branch, r.worktreePath,
       );
       return getRun(Number(res.lastInsertRowid))!;
     },
@@ -190,6 +194,13 @@ export function openStore(path: string): Store {
     listRuns: (limit) => all('SELECT * FROM runs ORDER BY id DESC LIMIT ?', limit).map(toRun),
     runningRunForLane(laneId) {
       const r = one("SELECT * FROM runs WHERE lane_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1", laneId);
+      return r ? toRun(r) : null;
+    },
+    runningRunForProject(pmProjectId) {
+      const r = one(
+        "SELECT runs.* FROM runs JOIN lanes ON lanes.id = runs.lane_id WHERE lanes.pm_project_id = ? AND runs.status = 'running' ORDER BY runs.id DESC LIMIT 1",
+        pmProjectId,
+      );
       return r ? toRun(r) : null;
     },
     runningRuns: () => all("SELECT * FROM runs WHERE status = 'running' ORDER BY id").map(toRun),

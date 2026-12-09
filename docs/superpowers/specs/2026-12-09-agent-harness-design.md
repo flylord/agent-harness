@@ -24,7 +24,7 @@ Lokalni servis na katastrofi koji izvršava razvojne taskove iz produkcijskog pr
 ## Tok taska
 
 1. Harness uzima task iz agent liste i premešta ga u "In Progress".
-2. Pravi worktree `agent/task-<id>` iz osnovne grane projekta.
+2. Radi u root-u projekta, na grani koja je tamo checkout-ovana (zamenjeno specom `2026-12-09-planning-phase-design.md`, koji uvodi i planiranje i review).
 3. Pokreće `claude -p` sa modelom i effortom linije.
 4. Uspeh agenta, pa provera projekta (komanda iz GUI) prolazi, pa harness commituje i premešta task u "In Review" sa komentarom.
 5. Neuspeh, timeout od 45 min ili pad provere: task se vraća u agent listu sa komentarom, a SQLite ga pamti kao blokiran dok ga Human ne pusti iz GUI.

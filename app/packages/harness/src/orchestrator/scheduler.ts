@@ -74,8 +74,16 @@ export class Scheduler {
     if (this.stopped) return;
     if (!isActive(store, this.deps.now())) return;
     const enabledProjects = new Set(store.listProjects().filter((p) => p.enabled).map((p) => p.pmProjectId));
-    for (const lane of store.listLanes()) {
-      if (!lane.enabled || !enabledProjects.has(lane.pmProjectId) || this.inFlight.has(lane.id) || store.runningRunForLane(lane.id)) continue;
+    const lanes = store.listLanes();
+    const projectsInFlight = new Set([...this.inFlight.keys()].map((id) => lanes.find((l) => l.id === id)?.pmProjectId));
+    for (const lane of lanes) {
+      if (!lane.enabled || !enabledProjects.has(lane.pmProjectId) || this.inFlight.has(lane.id) || store.runningRunForLane(lane.id)) {
+        continue;
+      }
+      if (projectsInFlight.has(lane.pmProjectId) || store.runningRunForProject(lane.pmProjectId)) {
+        continue;
+      }
+      projectsInFlight.add(lane.pmProjectId);
       this.launch(lane);
     }
   }

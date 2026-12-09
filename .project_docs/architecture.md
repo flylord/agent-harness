@@ -12,7 +12,7 @@ flowchart LR
   SCH[Scheduler, tick 120 s] --> RL[runLaneOnce]
   RL --> DB
   RL -- MCP --> PM
-  RL --> GIT[git worktree, provera, commit]
+  RL --> GIT[git root, provera, commit]
   RL --> CL[claude -p, stream-json]
   CL -- pm MCP, samo čitanje --> PM
   RL -- RunEvent --> EV[EventEmitter]
@@ -30,13 +30,12 @@ flowchart LR
 
 ## Tok podataka
 
-- Scheduler za svaku uključenu liniju bez aktivnog runa zove `runLaneOnce` (vidi [modules/scheduler.md](modules/scheduler.md)).
-- `runLaneOnce` bira task, premešta ga u listu "u radu", priprema worktree, pokreće Claude, sudi o ishodu i piše u PM i bazu (vidi [modules/run-lifecycle.md](modules/run-lifecycle.md)).
+- Scheduler za svaku uključenu liniju čiji projekat nema aktivan run zove `runLaneOnce` (vidi [modules/scheduler.md](modules/scheduler.md)).
+- `runLaneOnce` bira task, premešta ga u listu "u radu", čita root projekta, pokreće Claude za planiranje, implementaciju i review, sudi o ishodu i piše u PM i bazu (vidi [modules/run-lifecycle.md](modules/run-lifecycle.md)).
 - Svaki događaj runa ide u tabelu `run_events` i na `EventEmitter`; SSE ruta ih šalje GUI-ju (vidi [modules/server.md](modules/server.md)).
 - Otkazivanje ide preko baze: API postavlja `cancel_requested`, runner ga proverava svake sekunde.
 
 ## Konkurentnost
 
-- Scheduler drži mapu `inFlight` po liniji i preskače liniju koja ima aktivan run u bazi.
+- Scheduler drži mapu `inFlight` po liniji i preskače liniju čiji projekat ima liniju u `inFlight` ili aktivan run u bazi (`runningRunForProject`), jer svi runovi projekta dele root.
 - Taskovi koji su već u nekom aktivnom runu prosleđuju se kao zauzeti (`busyTaskIds`).
-- `prepareWorktree` je serijalizovan po repou (`withRepoLock` u `git/workspace.ts`).

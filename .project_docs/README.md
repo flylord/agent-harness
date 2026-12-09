@@ -1,6 +1,6 @@
 # agent-harness: projektna dokumentacija
 
-Lokalni Node/TypeScript servis. Na svaka 2 minuta prolazi kroz uključene linije, uzima prvi slobodan task iz zadate liste u project manageru (PM, preko MCP), pokreće Claude Code CLI u zasebnom git worktree-u, pokreće proveru projekta, komituje rezultat i premešta task u listu za pregled. Uz servis ide React monitor GUI koji isti proces servira na `127.0.0.1`.
+Lokalni Node/TypeScript servis. Na svaka 2 minuta prolazi kroz uključene linije, uzima prvi slobodan task iz zadate liste u project manageru (PM, preko MCP), pokreće Claude Code CLI u root-u projekta kroz planiranje, implementaciju i review, pokreće proveru projekta, komituje rezultat i premešta task u listu za pregled. Uz servis ide React monitor GUI koji isti proces servira na `127.0.0.1`.
 
 Poslednja provera prema kodu: commit `8971ecb` (2026-12-09).
 
@@ -30,7 +30,7 @@ Poslednja provera prema kodu: commit `8971ecb` (2026-12-09).
   - [modules/scheduler.md](modules/scheduler.md): tick, aktivnost, izbor taska, oporavak
   - [modules/run-lifecycle.md](modules/run-lifecycle.md): `runLaneOnce`, presuda, komentari
   - [modules/claude-runner.md](modules/claude-runner.md): argumenti, proces, parsiranje stream-json
-  - [modules/git-workspace.md](modules/git-workspace.md): worktree, provera, commit, zaštita `.claude`
+  - [modules/git-workspace.md](modules/git-workspace.md): root projekta, provera, commit, zaštita `.claude`
   - [modules/pm-client.md](modules/pm-client.md): MCP klijent za PM
   - [modules/server.md](modules/server.md): Fastify server i SSE
   - [modules/monitor.md](modules/monitor.md): GUI
@@ -42,7 +42,7 @@ Poslednja provera prema kodu: commit `8971ecb` (2026-12-09).
 - Logika runa ili statusi: `modules/run-lifecycle.md`, pa `workflows/task-to-review.md`
 - Kada se šta pokreće: `modules/scheduler.md`
 - Argumenti ili dozvole za Claude: `modules/claude-runner.md`, `security.md`
-- Git i worktree: `modules/git-workspace.md`
+- Git i root projekta: `modules/git-workspace.md`
 - API ili GUI: `api.md`, `modules/server.md`, `modules/monitor.md`
 - Šema baze: `database.md` (nema migracija, vidi tamo)
 - Servis i pokretanje: `deployment.md`, `configuration.md`

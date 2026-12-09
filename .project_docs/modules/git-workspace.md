@@ -2,32 +2,37 @@
 
 ## Odgovornost
 
-Pravi ili ponovo koristi worktree za task, pokreće proveru projekta, komituje i traži izmene zaštićene Claude konfiguracije.
+Čita stanje root-a projekta, pokreće proveru projekta, komituje, dopisuje `.gitignore` i traži izmene zaštićene Claude konfiguracije. Agent radi direktno u root-u projekta (`repoPath`), na grani koja je tamo checkout-ovana. Worktree se ne pravi.
 
 ## Ključni fajl
 
-`app/packages/harness/src/git/workspace.ts`: `prepareWorktree`, `hasChanges`, `protectedChanges`, `runCheck`, `commitAll`.
+`app/packages/harness/src/git/workspace.ts`: `currentBranch`, `headCommit`, `hasChanges`, `ensureGitignoreLine`, `protectedSnapshot`, `protectedChanges`, `runCheck`, `commitAll`.
 
-## `prepareWorktree(repoPath, baseBranch, pmTaskId)`
+Sve funkcije traže da putanja bude koren repoa (`assertToplevel`) i pokreću git bez `GIT_*` promenljivih, sa `core.hooksPath=/dev/null` i praznim `core.fsmonitor`.
 
-- Serijalizovano po stvarnoj putanji repoa (`withRepoLock`).
-- `repoPath` mora biti koren repoa ili worktree-a.
-- Grana `agent/task-<id>`, putanja `<repoPath>/.agent-worktrees/task-<id>`.
-- Dodaje `.agent-worktrees/` u `info/exclude` zajedničkog git direktorijuma.
-- Ako je worktree već registrovan, vraća ga bez izmena (nekomitovane izmene ostaju).
-- Inače `git worktree add` na postojeću granu ili nova grana od `baseBranch`; na grešku jednom `git worktree prune` i ponovni pokušaj.
+## `currentBranch(path)` i `headCommit(path)`
+
+Ime checkout-ovane grane (`symbolic-ref`), greška na detached HEAD. `headCommit` vraća `HEAD`.
+
+## `hasChanges(path)`
+
+`true` kad `git status` (sa nepraćenim fajlovima, bez ignorisanih) ima bar jednu putanju koja nije zaštićena. Harness je zove pre runa (root mora biti čist), posle planiranja (root mora ostati čist) i posle implementacije (mora postojati izmena).
+
+## `ensureGitignoreLine(path, line)`
+
+Pravi `.gitignore` ako ne postoji i dodaje liniju ako je nema. Vraća `true` kad je nešto upisano. Harness tako dodaje `docs/reviews/` pre reviewa.
 
 ## `runCheck(path, command, timeoutMs)`
 
-- `null` komanda: uspeh, izlaz "bez provere".
-- `bash -lc <command>` u worktree-u, sopstvena grupa, okruženje bez `GIT_*`.
+- `null` komanda: uspeh, izlaz "no check".
+- `bash -lc <command>` u root-u, sopstvena grupa, okruženje bez `GIT_*`.
 - Izlaz stdout+stderr, poslednjih 4000 znakova. Timeout ubija grupu sa `SIGKILL` i daje neuspeh.
 
 ## `commitAll(path, message)`
 
-`git add -A`, `git commit -m`, vraća `HEAD`. Poruka je `agent: <naziv taska> (#<id>)`. Git hookovi se ne izvršavaju (`core.hooksPath=/dev/null`).
+`git add -A` bez zaštićenih putanja (`.claude/` i `.mcp.json` na bilo kojoj dubini), `git commit -m`, vraća `HEAD`. Poruka je `agent: <naziv taska> (#<id>)`.
 
-## `protectedChanges(path, baseBranch)`
+## `protectedSnapshot` i `protectedChanges`
 
 Opisano u [../security.md](../security.md#zaštita-claude-konfiguracije).
 

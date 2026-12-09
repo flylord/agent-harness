@@ -15,7 +15,7 @@ Komanda: `pnpm -C app test` (`vitest run` iz `app/`, bez posebnog vitest config 
 | `harness/src/runner/prompt.test.ts` | sadržaj prompta |
 | `harness/src/runner/parseClaude.test.ts` | parsiranje stream-json i `OutcomeTracker` |
 | `harness/src/runner/spawnClaude.test.ts` | proces, timeout, otkazivanje, preko `test/fake-claude.mjs` |
-| `harness/src/git/workspace.test.ts` | worktree, provera, commit, zaštićene putanje, na pravim privremenim repoima |
+| `harness/src/git/workspace.test.ts` | root projekta, `.gitignore`, provera, commit, zaštićene putanje, na pravim privremenim repoima |
 | `harness/src/server/app.test.ts` | rute, validacija, Host/Origin, SSE |
 | `shared/src/types.test.ts` | `isModel`, `isEffort` |
 | `monitor/src/lib/useRunEvents.test.ts` | spajanje događaja, jsdom |

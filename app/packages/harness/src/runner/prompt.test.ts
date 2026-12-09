@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '@harness/shared';
 import type { PmComment, PmTask } from '../pm/client.js';
-import { SYSTEM_APPEND, buildPrompt } from './prompt.js';
+import { IMPLEMENT_SYSTEM_APPEND, PLAN_SYSTEM_APPEND, REVIEW_SYSTEM_APPEND, buildPrompt, buildReviewPrompt } from './prompt.js';
 
 const task: PmTask = {
   id: 390,
@@ -26,24 +26,35 @@ const project: Project = {
   inReviewListId: null,
 };
 
+const ctx = { root: '/tmp/repo', branch: 'main' };
+
 const comments: PmComment[] = [
   { author: 'Prvi', content: 'prvi komentar', createdAt: '2026-11-27T08:00:00+00:00' },
   { author: 'Drugi', content: 'drugi komentar', createdAt: '2026-11-28T08:00:00+00:00' },
 ];
 
 describe('buildPrompt', () => {
-  it('contains title, id, project, branch and the description verbatim', () => {
-    const p = buildPrompt(task, [], project);
+  it('contains title, id, project, root, branch and the description verbatim', () => {
+    const p = buildPrompt(task, [], project, ctx, null);
     expect(p).toContain(task.name);
     expect(p).toContain(task.description as string);
     expect(p).toContain('390');
     expect(p).toContain('Kasa za apoteku');
-    expect(p).toContain('agent/task-390');
+    expect(p).toContain('/tmp/repo');
+    expect(p).toContain('Branch: main');
+    expect(p).toContain('relative to the project root');
+    expect(p).not.toContain('agent/task-390');
+    expect(p).not.toContain('Approved plan');
     expect(p).toContain('pm');
   });
 
+  it('adds the approved plan when given', () => {
+    const p = buildPrompt(task, [], project, ctx, 'Step one');
+    expect(p).toContain('Approved plan:\n\nStep one');
+  });
+
   it('lists comments oldest last', () => {
-    const p = buildPrompt(task, [...comments].reverse(), project);
+    const p = buildPrompt(task, [...comments].reverse(), project, ctx, null);
     expect(p.indexOf('prvi komentar')).toBeGreaterThan(-1);
     expect(p.indexOf('prvi komentar')).toBeLessThan(p.indexOf('drugi komentar'));
     expect(p).toContain('Drugi');
@@ -51,27 +62,55 @@ describe('buildPrompt', () => {
   });
 
   it('says there are no comments when empty', () => {
-    expect(buildPrompt(task, [], project)).toContain('No comments.');
+    expect(buildPrompt(task, [], project, ctx, null)).toContain('No comments.');
   });
 
   it('handles a null description', () => {
-    expect(buildPrompt({ ...task, description: null }, [], project)).toContain('No description.');
+    expect(buildPrompt({ ...task, description: null }, [], project, ctx, null)).toContain('No description.');
   });
 
   it('template text has no dashes as punctuation', () => {
-    const p = buildPrompt({ ...task, name: 'X', description: 'Y' }, [], project);
+    const p = buildPrompt({ ...task, name: 'X', description: 'Y' }, [], project, ctx, 'Plan Z');
     expect(p).not.toMatch(/[–—]/);
     expect(p).not.toContain(' - ');
   });
 });
 
-describe('SYSTEM_APPEND', () => {
-  it('contains the rules and no dashes', () => {
-    expect(SYSTEM_APPEND).toContain('do not commit');
-    expect(SYSTEM_APPEND).toContain('SSH');
-    expect(SYSTEM_APPEND).toContain('assumptions');
-    expect(SYSTEM_APPEND).toContain('report');
-    expect(SYSTEM_APPEND).not.toMatch(/[–—]/);
-    expect(SYSTEM_APPEND).not.toContain(' - ');
+describe('system prompts', () => {
+  it('have no dashes as punctuation', () => {
+    for (const text of [PLAN_SYSTEM_APPEND, IMPLEMENT_SYSTEM_APPEND, REVIEW_SYSTEM_APPEND]) {
+      expect(text).not.toMatch(/[–—]/);
+      expect(text).not.toContain(' - ');
+      expect(text).toContain('do not commit');
+      expect(text).toContain('SSH');
+    }
+  });
+
+  it('planning forbids file changes and asks for questions or a plan', () => {
+    expect(PLAN_SYSTEM_APPEND).toContain('Do not create, change or delete any file');
+    expect(PLAN_SYSTEM_APPEND).toContain('superpowers:brainstorming');
+    expect(PLAN_SYSTEM_APPEND).toContain('<questions>');
+    expect(PLAN_SYSTEM_APPEND).toContain('<plan>');
+  });
+
+  it('implementation no longer tells the agent to guess', () => {
+    expect(IMPLEMENT_SYSTEM_APPEND).not.toContain('most reasonable reading');
+    expect(IMPLEMENT_SYSTEM_APPEND).toContain('do not guess');
+    expect(IMPLEMENT_SYSTEM_APPEND).toContain('report');
+  });
+
+  it('review asks for a verdict and never asks the user', () => {
+    expect(REVIEW_SYSTEM_APPEND).toContain('<verdict>');
+    expect(REVIEW_SYSTEM_APPEND).toContain('Never ask the user');
+  });
+});
+
+describe('buildReviewPrompt', () => {
+  it('starts with the skill command and names the report path', () => {
+    const p = buildReviewPrompt(task, project, 'Plan Z', 'docs/reviews/task-390-run-5.md');
+    expect(p.startsWith('/attack-review implementation\n')).toBe(true);
+    expect(p).toContain('docs/reviews/task-390-run-5.md');
+    expect(p).toContain('Plan Z');
+    expect(p).toContain('390');
   });
 });

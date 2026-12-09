@@ -9,7 +9,7 @@
 
 ## Claude Code CLI
 
-- Pokreće se kao `claudeBin` sa `-p --output-format stream-json --verbose` u worktree-u. Detalji u [modules/claude-runner.md](modules/claude-runner.md).
+- Pokreće se kao `claudeBin` sa `-p --output-format stream-json --verbose` u root-u projekta, jednom po fazi. Detalji u [modules/claude-runner.md](modules/claude-runner.md).
 - Za svaki run piše `data/mcp/run-<id>/mcp-config.json` (mod 0600) sa `pm` serverom i tokenom; prosleđuje se sa `--strict-mcp-config`.
 - Iz okruženja deteta uklanjaju se `ANTHROPIC_API_KEY` i `ANTHROPIC_AUTH_TOKEN`, pa CLI koristi prijavu naloga, ne API ključ.
 - Limit: `rate_limit_event` sa statusom `rejected` daje ishod `limited` i `resetsAt`.

@@ -22,16 +22,17 @@ const project: Project = {
 
 let store: Store;
 
-function newRun(laneId: number) {
+function newRun(laneId: number, phase: 'plan' | 'implement' | 'review' = 'implement') {
   return store.createRun({
+    phase,
     laneId,
     pmTaskId: 7,
     taskName: 'T',
     model: 'sonnet',
     effort: 'high',
     startedAt: '2026-12-09T10:00:00.000Z',
-    branch: 'agent/task-7',
-    worktreePath: '/repo/.agent-worktrees/task-7',
+    branch: 'main',
+    worktreePath: '/repo',
   });
 }
 
@@ -122,6 +123,26 @@ describe('runs', () => {
     expect(done).toMatchObject({ status: 'succeeded', error: null, costUsd: 0.5 });
     expect(done?.finishedAt).toEqual(expect.any(String));
     expect(store.listRuns(10)).toHaveLength(1);
+  });
+
+  it('stores the phase', () => {
+    expect(newRun(1, 'plan').phase).toBe('plan');
+    expect(newRun(1, 'review').phase).toBe('review');
+  });
+
+  it('finds a running run for any lane of a project', () => {
+    store.upsertProject(project);
+    store.upsertProject({ ...project, pmProjectId: 2 });
+    const a = store.saveLane({ pmProjectId: 1, pmTaskListId: 10, name: 'A', model: 'opus', effort: 'max', enabled: true });
+    const b = store.saveLane({ pmProjectId: 1, pmTaskListId: 11, name: 'B', model: 'opus', effort: 'max', enabled: true });
+    store.saveLane({ pmProjectId: 2, pmTaskListId: 12, name: 'C', model: 'opus', effort: 'max', enabled: true });
+    expect(store.runningRunForProject(1)).toBeNull();
+    const run = newRun(b.id);
+    expect(store.runningRunForProject(1)?.id).toBe(run.id);
+    expect(store.runningRunForProject(2)).toBeNull();
+    store.finishRun(run.id, 'succeeded', null, null);
+    expect(store.runningRunForProject(1)).toBeNull();
+    expect(a.id).not.toBe(b.id);
   });
 
   it('lists newest first with a limit', () => {

@@ -11,8 +11,11 @@ Ovo je opis mera koje postoje u kodu, ne rezultat bezbednosne provere.
 
 ## Claude agent
 
-- `--permission-mode acceptEdits` uz listu dozvoljenih alata: `Bash`, `Read`, `Edit`, `Write`, `Glob`, `Grep` i pet PM alata za čitanje.
-- Zabranjeno: `git commit`, `git push`, `ssh`, `scp`, `rsync` kroz `Bash(...)` pravila.
+- `--permission-mode acceptEdits` uz listu dozvoljenih alata po fazi (`runner/claudeArgs.ts`):
+  - planiranje: `Bash`, `Read`, `Glob`, `Grep`, `Skill` i pet PM alata za čitanje; `Edit`, `Write` i `NotebookEdit` su zabranjeni
+  - implementacija: isto plus `Edit` i `Write`
+  - review: isto kao planiranje plus `Write` (za izveštaj) i `Agent` (revieweri skilla `attack-review`); `Edit` i `NotebookEdit` su zabranjeni
+- Zabranjeno u svim fazama: `git commit`, `git push`, `ssh`, `scp`, `rsync` kroz `Bash(...)` pravila.
 - `--strict-mcp-config`: agent vidi samo `pm` server iz harness konfiguracije.
 - System prompt traži rad samo u radnom direktorijumu i zabranjuje commit, push i SSH. To je uputstvo, ne tehnička izolacija.
 - `ANTHROPIC_API_KEY` i `ANTHROPIC_AUTH_TOKEN` se ne prosleđuju detetu.
@@ -20,16 +23,14 @@ Ovo je opis mera koje postoje u kodu, ne rezultat bezbednosne provere.
 
 ## Zaštita Claude konfiguracije
 
-Hooks i MCP serveri iz `.claude/` i `.mcp.json` izvršavaju se bez trust prompta, pa `protectedChanges` (`git/workspace.ts`) traži zaštićene putanje u worktree-u:
+Hooks i MCP serveri iz `.claude/` i `.mcp.json` izvršavaju se bez trust prompta. Agent radi u root-u projekta, gde ti fajlovi mogu već postojati, pa se ne traži da ih nema, nego da se ne promene tokom runa:
 
-- izmenjeni, nepraćeni i ignorisani fajlovi (`git status --ignored --untracked-files=all`), uključujući obe strane preimenovanja
-- fajlovi sa `skip-worktree` ili `assume-unchanged` zastavicom (`git ls-files -v`)
-- fajlovi promenjeni u commitima od `merge-base` sa osnovnom granom
-- ugnežđeni git repoi (direktorijum sa `.git`)
+- `protectedSnapshot` (`git/workspace.ts`) pre planiranja beleži `HEAD` i sadržaj (SHA-256, za direktorijume rekurzivno) svake zaštićene putanje: izmenjene, nepraćene i ignorisane (`git status --ignored --untracked-files=all`, obe strane preimenovanja), sve praćene zaštićene fajlove (`git ls-files`, pa i one sa `skip-worktree` ili `assume-unchanged`) i ugnežđene git repoe (direktorijum sa `.git`).
+- `protectedChanges` ponovo pravi isti spisak i javlja svaku putanju čiji se sadržaj promenio, koja je nastala ili nestala, plus zaštićene fajlove u commitima od zabeleženog `HEAD`.
 
-Zaštićeno je sve čije je ime `.mcp.json` ili što ima segment `.claude`. Provera se radi pre pokretanja agenta, posle agenta, pre commita i posle commita. Svaki nalaz blokira task; harness ništa ne čisti sam.
+Zaštićeno je sve čije je ime `.mcp.json` ili što ima segment `.claude`. Provera ide posle planiranja, posle implementacije, posle provere projekta, posle reviewa i posle commita. Svaki nalaz blokira task; harness ništa ne čisti sam. `commitAll` nikad ne dodaje zaštićene putanje u commit.
 
-Zaštita pokriva samo worktree, ne `~/.claude` ni `.claude` glavnog repoa.
+Zaštita pokriva samo root projekta, ne `~/.claude`.
 
 ## git
 

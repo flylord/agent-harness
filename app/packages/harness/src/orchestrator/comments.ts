@@ -3,8 +3,11 @@ import type { Run } from '@harness/shared';
 const MAX_COMMENT = 4900;
 const MAX_SECTION = 1800;
 
+const PHASE_NAMES: Record<Run['phase'], string> = { plan: 'planning', implement: 'implementation', review: 'review' };
+
 function header(run: Run): string {
-  return `Run #${run.id}, model ${run.model}, effort ${run.effort}, branch ${run.branch}.`;
+  const branch = run.branch === '' ? '' : `, branch ${run.branch}`;
+  return `Run #${run.id} (${PHASE_NAMES[run.phase]}), model ${run.model}, effort ${run.effort}, directory ${run.worktreePath}${branch}.`;
 }
 
 function head(text: string, max: number): string {
@@ -19,25 +22,29 @@ function join(parts: (string | null)[]): string {
   return head(parts.filter((p): p is string => p !== null).join('\n\n'), MAX_COMMENT);
 }
 
-export function successComment(run: Run, commitHash: string, checkOutput: string, agentReport: string): string {
+export function successComment(
+  run: Run,
+  commitHash: string,
+  checkOutput: string,
+  agentReport: string,
+  review: { verdict: string; shouldImprove: string | null; reportPath: string },
+): string {
   return join([
     `The agent finished the task. ${header(run)}`,
     `Commit: ${commitHash}`,
+    `Review: ${review.verdict}. Report: ${review.reportPath}`,
+    review.shouldImprove === null ? null : `Should improve:\n${head(review.shouldImprove, 800)}`,
     `Agent report:\n${head(agentReport.trim() || 'no report', MAX_SECTION)}`,
     `Check output:\n${tail(checkOutput.trim() || 'empty', MAX_SECTION)}`,
   ]);
 }
 
-export function protectedBeforeReason(paths: string[]): string {
-  return `The agent changed protected Claude configuration files in the worktree: ${paths.join(', ')}. The run did not start. Clean these files by hand before unblocking the task.`;
-}
-
 export function protectedAfterReason(paths: string[]): string {
-  return `The agent changed protected Claude configuration files: ${paths.join(', ')}. The changes were not committed. Clean the worktree by hand before unblocking the task.`;
+  return `The agent changed protected Claude configuration files: ${paths.join(', ')}. The changes were not committed. Clean the project root by hand before unblocking the task.`;
 }
 
 export function protectedCommittedReason(commitHash: string, paths: string[]): string {
-  return `Commit ${commitHash} contains protected Claude configuration files: ${paths.join(', ')}. The task was not moved to review. Revert the commit and clean the worktree by hand before unblocking the task.`;
+  return `Commit ${commitHash} contains protected Claude configuration files: ${paths.join(', ')}. The task was not moved to review. Revert the commit and clean the project root by hand before unblocking the task.`;
 }
 
 export function failureComment(run: Run, reason: string, checkOutput: string | null): string {
@@ -68,5 +75,12 @@ export function questionsComment(run: Run, questions: string): string {
     `The agent has questions. ${header(run)}`,
     head(questions, MAX_COMMENT - 600),
     'Answer in a comment, then release the task in the monitor. The next run reads all comments.',
+  ]);
+}
+
+export function planComment(run: Run, plan: string): string {
+  return join([
+    `The agent planned the task and starts the implementation. ${header(run)}`,
+    `Plan:\n${head(plan, MAX_COMMENT - 600)}`,
   ]);
 }

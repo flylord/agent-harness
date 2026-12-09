@@ -12,7 +12,7 @@ const lanes = [lane(1, 28, 200), lane(2, 28, 201), lane(9, 99, 300)];
 const list = (id: number, tasks: [number, number][]): PmTaskList => ({ id, name: `List ${id}`, finishedTask: false, tasks: tasks.map(([tid, position]) => ({ id: tid, name: `Task ${tid}`, position })) });
 const run = (id: number, laneId: number, pmTaskId: number, status: Run['status']): Run => ({
   id, laneId, pmTaskId, taskName: `Task ${pmTaskId}`, model: 'sonnet', effort: 'medium', status,
-  startedAt: '2026-12-09T10:00:00Z', finishedAt: null, error: null, branch: `agent/task-${pmTaskId}`, worktreePath: '/x', costUsd: null,
+  phase: 'implement', startedAt: '2026-12-09T10:00:00Z', finishedAt: null, error: null, branch: `agent/task-${pmTaskId}`, worktreePath: '/x', costUsd: null,
 });
 const block = (pmTaskId: number, runId: number): Block => ({ pmTaskId, runId, reason: 'pao', createdAt: '2026-12-09T10:00:00Z' });
 

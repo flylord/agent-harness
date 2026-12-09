@@ -42,9 +42,11 @@ function deps(): Deps {
       });
     },
     git: {
-      prepareWorktree: async (repo, _b, id) => ({ path: `${repo}/.agent-worktrees/task-${id}`, branch: `agent/task-${id}` }),
-      hasChanges: async () => true,
+      currentBranch: async () => 'main',
+      hasChanges: async () => false,
+      protectedSnapshot: async () => ({ head: 'h', entries: {} }),
       protectedChanges: async () => [],
+      ensureGitignoreLine: async () => false,
       runCheck: async () => ({ ok: true, output: 'ok' }),
       commitAll: async () => 'abc123',
     },
@@ -140,6 +142,27 @@ describe('Scheduler interval', () => {
 });
 
 describe('Scheduler', () => {
+  it('never runs two lanes of one project at the same time', async () => {
+    store.setProjectEnabled(10, true);
+    pm.taskLists.set(10, [
+      { id: LANE_LIST, name: 'Agent', finishedTask: false, tasks: [{ id: 7, name: 'Dodaj dugme', position: 1 }] },
+      { id: 600, name: 'Agent 2', finishedTask: false, tasks: [{ id: 8, name: 'Drugi', position: 1 }] },
+      { id: 200, name: 'In Progress', finishedTask: false, tasks: [] },
+      { id: 300, name: 'In Review', finishedTask: false, tasks: [] },
+    ]);
+    pm.tasks.set(8, { id: 8, name: 'Drugi', description: 'opis', taskListId: 600, projectId: 10, predecessorIds: [], isFinished: false });
+    addLane();
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 600, name: 'l2', model: 'sonnet', effort: 'high', enabled: true });
+    const s = new Scheduler(deps());
+    await s.tick();
+    await flush();
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(1);
+    release(done);
+    await s.stop();
+  });
+
   it('starts only one run when ticked twice while it runs', async () => {
     store.setProjectEnabled(10, true);
     addLane();
@@ -229,7 +252,7 @@ describe('Scheduler', () => {
 
 describe('recoverLostRuns', () => {
   const newRun = (laneId: number) =>
-    store.createRun({ laneId, pmTaskId: 7, taskName: 'Dodaj dugme', model: 'sonnet', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
+    store.createRun({ phase: 'implement', laneId, pmTaskId: 7, taskName: 'Dodaj dugme', model: 'sonnet', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
 
   it('moves a lost run task to the blocked list when the project has one', async () => {
     store.upsertProject({ ...project, blockedListId: 400 });

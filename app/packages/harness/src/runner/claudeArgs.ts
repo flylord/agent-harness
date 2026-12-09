@@ -1,12 +1,25 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Effort, Model } from '@harness/shared';
+import type { Effort, Model, RunPhase } from '@harness/shared';
 
-const ALLOWED_TOOLS =
-  'Bash,Read,Edit,Write,Glob,Grep,mcp__pm__get_task,mcp__pm__list_comments,mcp__pm__read_project_document,mcp__pm__list_project_documents,mcp__pm__search_project_knowledge';
-const DISALLOWED_TOOLS = 'Bash(git commit:*),Bash(git push:*),Bash(ssh:*),Bash(scp:*),Bash(rsync:*)';
+const PM_TOOLS = ['mcp__pm__get_task', 'mcp__pm__list_comments', 'mcp__pm__read_project_document', 'mcp__pm__list_project_documents', 'mcp__pm__search_project_knowledge'];
+const READ_TOOLS = ['Bash', 'Read', 'Glob', 'Grep', 'Skill'];
+const DENIED_COMMANDS = ['Bash(git commit:*)', 'Bash(git push:*)', 'Bash(ssh:*)', 'Bash(scp:*)', 'Bash(rsync:*)'];
+
+const ALLOWED_TOOLS: Record<RunPhase, string[]> = {
+  plan: [...READ_TOOLS, ...PM_TOOLS],
+  implement: [...READ_TOOLS, 'Edit', 'Write', ...PM_TOOLS],
+  review: [...READ_TOOLS, 'Write', 'Agent', ...PM_TOOLS],
+};
+
+const DISALLOWED_TOOLS: Record<RunPhase, string[]> = {
+  plan: [...DENIED_COMMANDS, 'Edit', 'Write', 'NotebookEdit'],
+  implement: DENIED_COMMANDS,
+  review: [...DENIED_COMMANDS, 'Edit', 'NotebookEdit'],
+};
 
 export function buildClaudeArgs(o: {
+  phase: RunPhase;
   model: Model;
   effort: Effort;
   prompt: string;
@@ -20,8 +33,8 @@ export function buildClaudeArgs(o: {
     '--model', o.model,
     '--effort', o.effort,
     '--permission-mode', 'acceptEdits',
-    '--allowedTools', ALLOWED_TOOLS,
-    '--disallowedTools', DISALLOWED_TOOLS,
+    '--allowedTools', ALLOWED_TOOLS[o.phase].join(','),
+    '--disallowedTools', DISALLOWED_TOOLS[o.phase].join(','),
     '--mcp-config', o.mcpConfigPath,
     '--strict-mcp-config',
     '--append-system-prompt', o.systemAppend,

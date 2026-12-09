@@ -6,7 +6,7 @@ import { agentStatus, inWorkingHours } from './agentStatus';
 const lane = (enabled = true): Lane => ({ id: 1, pmProjectId: 28, pmTaskListId: 200, name: 'Agent', model: 'sonnet', effort: 'medium', enabled });
 const run = (status: Run['status']): Run => ({
   id: 1, laneId: 1, pmTaskId: 5, taskName: 'T', model: 'sonnet', effort: 'medium', status,
-  startedAt: '2026-12-09T10:00:00Z', finishedAt: null, error: null, branch: 'agent/task-5', worktreePath: '/x', costUsd: null,
+  phase: 'implement', startedAt: '2026-12-09T10:00:00Z', finishedAt: null, error: null, branch: 'agent/task-5', worktreePath: '/x', costUsd: null,
 });
 const settings = (s: Partial<Settings> = {}): Settings => ({ workingHours: null, pausedUntil: null, ...s });
 const proj = (enabled = true, pmProjectId = 28): Project => ({

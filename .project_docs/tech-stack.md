@@ -28,7 +28,7 @@ Verzije su opsezi iz `package.json`; tačne verzije su u `app/pnpm-lock.yaml`.
 
 ## Spoljni alati
 
-- `git` (worktree, status, commit)
+- `git` (status, commit, snapshot zaštićenih putanja)
 - `claude` CLI (ime binarija iz `claudeBin`)
 - `bash -lc` za komandu provere projekta
 - systemd user servis za produkciju
