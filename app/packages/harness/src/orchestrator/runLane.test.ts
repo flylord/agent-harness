@@ -46,6 +46,7 @@ let gitCalls: string[];
 let gitState: { changes: boolean; check: { ok: boolean; output: string }; protectedResults: string[][]; prepareError?: Error; commitError?: Error };
 let claudeResult: Outcome | Error;
 let claudeOptions: RunClaudeOptions | null;
+let reportText: string;
 
 function deps(): Deps {
   return {
@@ -54,7 +55,7 @@ function deps(): Deps {
     runClaude: async (o) => {
       claudeOptions = o;
       o.onEvent({ kind: 'assistant', text: 'radim', raw: { type: 'assistant' } });
-      o.onEvent({ kind: 'result', text: 'Report: done.', raw: { type: 'result' } });
+      o.onEvent({ kind: 'result', text: reportText, raw: { type: 'result' } });
       if (claudeResult instanceof Error) throw claudeResult;
       return claudeResult;
     },
@@ -106,6 +107,7 @@ beforeEach(() => {
   gitState = { changes: true, check: { ok: true, output: 'svi testovi prolaze' }, protectedResults: [] };
   claudeResult = outcome();
   claudeOptions = null;
+  reportText = 'Report: done.';
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -151,6 +153,33 @@ describe('runLaneOnce', () => {
     expect(claudeOptions?.cwd).toBe('/repo/.agent-worktrees/task-7');
     expect(claudeOptions?.args).toContain(join(dir, 'mcp', `run-${run!.id}`, 'mcp-config.json'));
     expect(existsSync(join(dir, 'mcp', `run-${run!.id}`, 'mcp-config.json'))).toBe(true);
+  });
+
+  it('questions: comments them, moves to the blocked list and blocks, even with changes', async () => {
+    reportText = 'Report.\n<questions>\nTask #5 must be done first. Should I wait?\n</questions>';
+    const run = await runLaneOnce(deps(), lane, new Set());
+    expect(run?.status).toBe('blocked');
+    expect(run?.error).toBe('the agent has questions');
+    expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
+    expect(comments()).toHaveLength(1);
+    expect(comments()[0]).toContain('The agent has questions');
+    expect(comments()[0]).toContain('Task #5 must be done first. Should I wait?');
+    expect(comments()[0]).not.toMatch(/[–—]| - /);
+    expect(store.blockedTaskIds()).toEqual(new Set([7]));
+    expect(gitCalls.some((c) => c.startsWith('commit') || c.startsWith('check'))).toBe(false);
+  });
+
+  it('questions go to the project blocked list when set', async () => {
+    store.upsertProject({ ...project, blockedListId: 400 });
+    reportText = '<questions>Which color?</questions>';
+    await runLaneOnce(deps(), lane, new Set());
+    expect(moves()).toEqual([[7, IN_PROGRESS], [7, 400]]);
+  });
+
+  it('an empty questions block is not a question', async () => {
+    reportText = 'Done.\n<questions>\n</questions>';
+    const run = await runLaneOnce(deps(), lane, new Set());
+    expect(run?.status).toBe('succeeded');
   });
 
   it('persists every agent event and forwards the persisted event', async () => {

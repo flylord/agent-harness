@@ -38,6 +38,10 @@ sequenceDiagram
 
 Task je blokiran i nalazi se u listi za blokirane ako je projekat ima (`blockedListId`), inače u listi linije. Odblokiranje ga vraća u listu linije. Human pročita komentar ili log runa, po potrebi očisti worktree, pa odblokira task na stranici Podešavanja. Sledeći run koristi isti worktree i granu.
 
+## Posle pitanja
+
+Agent koji ima pitanje, ili zna da prvo mora drugi task, ne nagađa nego piše pitanja u bloku `<questions>`. Pitanja idu kao komentar na task, task je blokiran kao posle neuspeha, a run ima status `blocked` (u monitoru "Needs answer"). Human odgovori komentarom u PM i odblokira task; sledeći run čita sve komentare.
+
 ## Posle limita
 
 `pausedUntil` zaustavlja sve linije do vremena resetovanja; task nije blokiran i biće ponovo uzet.

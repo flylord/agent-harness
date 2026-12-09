@@ -7,6 +7,7 @@ export const STATUS_LABEL: Record<RunStatus, string> = {
   canceled: 'Canceled',
   lost: 'Lost',
   limited: 'Limited',
+  blocked: 'Needs answer',
 };
 
 export const formatDateTime = (iso: string): string => new Date(iso).toLocaleString('en-GB');

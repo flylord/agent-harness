@@ -3,7 +3,7 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export type Model = (typeof MODELS)[number];
 export type Effort = (typeof EFFORTS)[number];
-export type RunStatus = 'running' | 'succeeded' | 'failed' | 'canceled' | 'lost' | 'limited';
+export type RunStatus = 'running' | 'succeeded' | 'failed' | 'canceled' | 'lost' | 'limited' | 'blocked';
 
 export interface Project {
   pmProjectId: number;

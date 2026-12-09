@@ -19,7 +19,9 @@
 6. Pravi se run (`running`), emituju se harness događaji.
 7. `protectedChanges` pre starta; nalaz je neuspeh bez pokretanja agenta.
 8. Piše se MCP config, pokreće se Claude sa timeoutom od 45 min (vidi [claude-runner.md](claude-runner.md)). Tekst `result` događaja je izveštaj agenta.
-9. `judge` daje presudu, pa se upisuju PM i baza.
+9. Ako je Claude završio sa `succeeded` ili `failed`, a izveštaj ima neprazan blok `<questions>...</questions>` (`parseQuestions` u `runner/prompt.ts`, uzima poslednji), presuda je "pitanja" i `judge` se ne zove: nema provere ni commita, izmene ostaju u worktree-u. Inače `judge` daje presudu. Zatim se upisuju PM i baza.
+
+Pitanja: run dobija status `blocked` sa greškom "the agent has questions", task se blokira, ide u listu za blokirane (ili listu linije) i dobija komentar `questionsComment` sa pitanjima.
 
 ## Presuda (`judge`)
 

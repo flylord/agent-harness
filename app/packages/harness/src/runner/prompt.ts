@@ -4,7 +4,10 @@ import type { PmComment, PmTask } from '../pm/client.js';
 export const SYSTEM_APPEND = [
   'You work unattended. Nobody will answer questions.',
   'Pick the most reasonable reading of the task and keep going. At the end, list the assumptions you made.',
-  'Do not stop before the work is done. Do not invent a time or token budget.',
+  'If you have a question you cannot settle yourself, or another task must be done before this one, stop and do not guess.',
+  'Then end your final message with your questions inside <questions> and </questions>. Name the task that must come first, if you know it.',
+  'A questions block blocks the task until a person answers in a comment, so use it only when you really need an answer.',
+  'Otherwise do not stop before the work is done. Do not invent a time or token budget.',
   'Git rules: do not commit, do not push and do not use SSH. The commit is made for you after the run.',
   'Do not change anything outside the working directory.',
   'At the end, write a short report: what was done, how it was checked and what was not done.',
@@ -33,4 +36,10 @@ export function buildPrompt(task: PmTask, comments: PmComment[], project: Projec
     `Comments, oldest first:`,
     formatComments(comments),
   ].join('\n\n');
+}
+
+export function parseQuestions(report: string): string | null {
+  const blocks = [...report.matchAll(/<questions>([\s\S]*?)<\/questions>/g)];
+  const last = blocks.at(-1)?.[1]?.trim();
+  return last ? last : null;
 }

@@ -62,3 +62,11 @@ export function limitComment(resetsAt: number, run: Run): string {
     `All agent lists are paused until ${new Date(resetsAt * 1000).toISOString()}. The task is not blocked and will be picked up again.`,
   ]);
 }
+
+export function questionsComment(run: Run, questions: string): string {
+  return join([
+    `The agent has questions. ${header(run)}`,
+    head(questions, MAX_COMMENT - 600),
+    'Answer in a comment, then release the task in the monitor. The next run reads all comments.',
+  ]);
+}

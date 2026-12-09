@@ -5,11 +5,11 @@ import type { PmClient, PmTaskList } from '../pm/client.js';
 import type { HarnessConfig } from '../config.js';
 import { pickTask } from '../scheduler/pickTask.js';
 import { buildClaudeArgs, writeMcpConfig } from '../runner/claudeArgs.js';
-import { buildPrompt, SYSTEM_APPEND } from '../runner/prompt.js';
+import { buildPrompt, parseQuestions, SYSTEM_APPEND } from '../runner/prompt.js';
 import type { runClaude } from '../runner/spawnClaude.js';
 import type { Outcome } from '../runner/parseClaude.js';
 import type { commitAll, hasChanges, prepareWorktree, protectedChanges, runCheck } from '../git/workspace.js';
-import { failureComment, limitComment, protectedAfterReason, protectedBeforeReason, protectedCommittedReason, shutdownComment, successComment } from './comments.js';
+import { failureComment, limitComment, questionsComment, protectedAfterReason, protectedBeforeReason, protectedCommittedReason, shutdownComment, successComment } from './comments.js';
 
 export const RUN_TIMEOUT_MS = 2_700_000;
 export const CHECK_TIMEOUT_MS = 600_000;
@@ -50,6 +50,7 @@ export function resolveStatusLists(lists: PmTaskList[], project: Project): { inP
 type Verdict =
   | { kind: 'success'; commitHash: string; checkOutput: string }
   | { kind: 'failure'; status: RunStatus; reason: string; checkOutput: string | null }
+  | { kind: 'questions'; questions: string }
   | { kind: 'limited'; resetsAt: number }
   | { kind: 'shutdown' };
 
@@ -141,7 +142,8 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
         },
         shouldCancel: () => store.isCancelRequested(run.id),
       });
-      verdict = await judge(deps, project, task, run.id, worktree.path, outcome, (t) => emit(run.id, 'harness', t));
+      const questions = outcome.status === 'succeeded' || outcome.status === 'failed' ? parseQuestions(agentReport) : null;
+      verdict = questions !== null ? { kind: 'questions', questions } : await judge(deps, project, task, run.id, worktree.path, outcome, (t) => emit(run.id, 'harness', t));
     }
   } catch (err) {
     verdict = { kind: 'failure', status: 'failed', reason: message(err), checkOutput: null };
@@ -167,6 +169,12 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       await pmWrite(run.id, 'comment', () =>
         pm.addComment(task.id, successComment(run, verdict.commitHash, verdict.checkOutput, agentReport)),
       );
+    } else if (verdict.kind === 'questions') {
+      status = 'blocked';
+      error = 'the agent has questions';
+      guard(() => store.block(task.id, run.id, 'the agent has questions'));
+      await pmWrite(run.id, 'moving the task to the blocked list', () => pm.moveTask(task.id, blockedList));
+      await pmWrite(run.id, 'comment', () => pm.addComment(task.id, questionsComment(run, verdict.questions)));
     } else if (verdict.kind === 'limited') {
       status = 'limited';
       error = outcome.error;
