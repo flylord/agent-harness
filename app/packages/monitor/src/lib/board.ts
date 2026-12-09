@@ -42,15 +42,29 @@ export function classifyBoard(project: Project, lists: PmTaskList[], lanes: Lane
     return { id, name: found?.task.name ?? fallbackName, listId: found?.list.id ?? 0, listName: found?.list.name ?? '', next: false, ...extra };
   };
 
-  for (const run of projectRuns.filter((r) => r.status === 'running')) {
+  const running = projectRuns.filter((r) => r.status === 'running');
+  const taskListOf = (listId: number | null | undefined): PmTaskList['tasks'] =>
+    [...(lists.find((l) => l.id === listId)?.tasks ?? [])].sort((a, b) => a.position - b.position);
+
+  for (const task of taskListOf(project.inProgressListId)) {
+    placed.add(task.id);
+    board.working.push(make(task.id, task.name, { run: running.find((r) => r.pmTaskId === task.id) }));
+  }
+  for (const run of running) {
     if (placed.has(run.pmTaskId)) {
       continue;
     }
     placed.add(run.pmTaskId);
     board.working.push(make(run.pmTaskId, run.taskName, { run }));
   }
-  for (const block of blocks) {
-    if (placed.has(block.pmTaskId) || projectOfBlock(block, runs, lanes) !== project.pmProjectId) {
+  const projectBlocks = blocks.filter((b) => projectOfBlock(b, runs, lanes) === project.pmProjectId);
+  for (const task of taskListOf(project.blockedListId)) {
+    placed.add(task.id);
+    const block = projectBlocks.find((b) => b.pmTaskId === task.id);
+    board.blocked.push(make(task.id, task.name, { block, run: block ? runs.find((r) => r.id === block.runId) : undefined }));
+  }
+  for (const block of projectBlocks) {
+    if (placed.has(block.pmTaskId)) {
       continue;
     }
     placed.add(block.pmTaskId);

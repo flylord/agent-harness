@@ -20,7 +20,7 @@ Meni: Početna, Istorija rada, Podešavanja. U UI tekstu se ne koriste pojmovi "
 | Ruta | Stranica | Sadržaj |
 | --- | --- | --- |
 | `/` | `HomePage` | Rečenica šta agent radi, `AgentStatusBanner` (status iz `agentStatus` sa razlogom i dugmetom), kartice projekata: bez liste za agenta "Nema liste za agenta" i "Nastavi" (`AgentListForm`), inače brojevi po kolonama table. "+ Dodaj projekat" otvara `ProjectWizard` |
-| `/projects/:id` | `ProjectPage` | Tabovi Tabla i Katalog. Tabla (`classifyBoard`): Čeka agenta, Radi, Za pregled, Blokirano, svaki task u tačno jednoj koloni. Ispod: liste za agenta sa uključivanjem, izmenom i "Dodaj još jednu listu" |
+| `/projects/:id` | `ProjectPage` | Tabovi Tabla i Katalog. Tabla (`classifyBoard`): Waiting for agent, Working, In review, Blocked. U zaglavlju svake kolone bira se PM lista: Waiting menja listu prve linije (ili je pravi), Working i In review menjaju statusne liste projekta, Blocked menja `blockedListId` (None znači da task ostaje u listi linije). Kolona prikazuje sve taskove izabrane liste; Working dodaje i taskove sa `running` runom, Blocked i blokirane taskove van liste. Ispod: liste za agenta sa uključivanjem, izmenom i "Dodaj još jednu listu" |
 | `/runs` | `RunsPage` | Istorija rada: runovi sa projektom, osvežava se na 5 s |
 | `/runs/:id` | `RunPage` | Detalji runa (osvežava se na 3 s dok je `running`), uživo log, dugme za zaustavljanje |
 | `/settings` | `SettingsPage` | Prekidač agenta, radno vreme, pauza, i blokirani taskovi čija je lista za agenta obrisana (`projectOfBlock` vraća `null`) |

@@ -5,12 +5,14 @@ import { link, muted } from '../lib/ui';
 
 export function BoardColumn({
   title,
+  list,
   intro,
   empty,
   tasks,
   render,
 }: {
   title: string;
+  list?: ReactNode;
   intro?: string;
   empty: ReactNode;
   tasks: BoardTask[];
@@ -22,6 +24,7 @@ export function BoardColumn({
         {title}
         <span className={`text-xs ${muted}`}>{tasks.length}</span>
       </h3>
+      {list}
       {intro && <p className={`px-1 text-xs ${muted}`}>{intro}</p>}
       {tasks.length === 0 && <p className={`px-1 py-4 text-center text-xs ${muted}`}>{empty}</p>}
       {tasks.map((t) => (

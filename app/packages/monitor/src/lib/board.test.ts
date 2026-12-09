@@ -32,9 +32,13 @@ describe('classifyBoard', () => {
     expect(b.blocked.map((t) => t.id)).toEqual([10]);
     expect(b.waiting).toEqual([]);
   });
-  it('manual in progress hidden', () => {
+  it('working shows every task of the in progress list', () => {
     const b = classifyBoard(project, [list(122, [[560, 0]])], lanes, [], []);
-    expect([...b.waiting, ...b.working, ...b.review, ...b.blocked]).toEqual([]);
+    expect(b.working.map((t) => t.id)).toEqual([560]);
+  });
+  it('blocked shows every task of the blocked list', () => {
+    const b = classifyBoard({ ...project, blockedListId: 125 }, [list(125, [[70, 0]])], lanes, [], []);
+    expect(b.blocked.map((t) => t.id)).toEqual([70]);
   });
   it('review carries latest run', () => {
     const b = classifyBoard(project, [list(123, [[10, 0]])], lanes, [run(3, 1, 10, 'failed'), run(7, 1, 10, 'succeeded')], []);

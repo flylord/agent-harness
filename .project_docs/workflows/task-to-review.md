@@ -36,7 +36,7 @@ sequenceDiagram
 
 ## Posle neuspeha
 
-Task je u listi linije i blokiran. Human pročita komentar ili log runa, po potrebi očisti worktree, pa odblokira task na stranici Podešavanja. Sledeći run koristi isti worktree i granu.
+Task je blokiran i nalazi se u listi za blokirane ako je projekat ima (`blockedListId`), inače u listi linije. Odblokiranje ga vraća u listu linije. Human pročita komentar ili log runa, po potrebi očisti worktree, pa odblokira task na stranici Podešavanja. Sledeći run koristi isti worktree i granu.
 
 ## Posle limita
 
