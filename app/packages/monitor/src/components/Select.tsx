@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { Combobox, ComboboxButton, ComboboxInput, ComboboxOption, ComboboxOptions } from '@headlessui/react';
 import { input } from '../lib/ui';
 
-export type SelectOption<T> = { value: T; label: string };
+export type SelectOption<T> = { value: T; label: string; disabled?: boolean; note?: string };
 
 export function Select<T extends string | number>({
   value,
@@ -41,9 +41,11 @@ export function Select<T extends string | number>({
           <ComboboxOption
             key={o.value}
             value={o.value}
-            className="cursor-pointer rounded-md px-3 py-1.5 text-gray-900 select-none data-focus:bg-indigo-600 data-focus:text-white data-selected:font-semibold dark:text-gray-100"
+            disabled={o.disabled}
+            className="cursor-pointer rounded-md px-3 py-1.5 text-gray-900 select-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-focus:bg-indigo-600 data-focus:text-white data-selected:font-semibold dark:text-gray-100"
           >
             {o.label}
+            {o.note && <span className="ml-2 text-xs opacity-80">({o.note})</span>}
           </ComboboxOption>
         ))}
       </ComboboxOptions>

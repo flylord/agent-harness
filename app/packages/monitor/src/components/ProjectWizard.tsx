@@ -41,8 +41,12 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
     editedAgentList: lane?.pmTaskListId,
     currentStatusLists: [project?.inProgressListId, project?.inReviewListId].filter((id): id is number => id !== null && id !== undefined),
   };
-  const openLists = (lists.data ?? []).filter((l) => !l.finishedTask);
-  const listOptions = openLists.map((l) => ({ value: l.id, label: l.name }));
+  const listOptions = (lists.data ?? []).map((l) => ({
+    value: l.id,
+    label: l.name,
+    disabled: l.finishedTask,
+    note: l.finishedTask ? 'lista završenih taskova' : undefined,
+  }));
   const set = (patch: Partial<WizardValues>): void => setV((old) => ({ ...old, ...patch }));
   const listName = (id?: number): string => lists.data?.find((l) => l.id === id)?.name ?? '';
 
