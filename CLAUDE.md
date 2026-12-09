@@ -12,6 +12,14 @@ Lokalni Node/TypeScript servis koji uzima taskove iz project managera, pokreće 
 
 - `pnpm -C app install`
 - `pnpm -C app test`
+- `pnpm -C app build` gradi monitor GUI u `app/packages/monitor/dist`
+- Harness se u produkciji pokreće preko `tsx`, bez kompajliranja: `node --import tsx app/packages/harness/src/main.ts`
+- `cp config.example.json data/config.json` pa Human upisuje `pmToken` (config nije u gitu)
+- `scripts/app-manager.sh install` kopira systemd user unit i radi `daemon-reload`, odbija ako nema `data/config.json`
+- `scripts/app-manager.sh start|stop|restart|status` upravlja servisom `agent-harness`
+- `scripts/app-manager.sh logs` prati `journalctl --user -u agent-harness -f`
+- `scripts/app-manager.sh build` radi `pnpm install` pa `pnpm -C app build`
+- Unit ima apsolutnu putanju do Node 26 iz nvm, pa je pri promeni verzije Node-a menja Human
 
 ## Pravila
 

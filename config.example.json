@@ -1,0 +1,6 @@
+{
+  "pmUrl": "https://pm.mybench.net/mcp",
+  "pmToken": "<token>",
+  "port": 4780,
+  "claudeBin": "claude"
+}
