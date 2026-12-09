@@ -1,4 +1,4 @@
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { RunsPage } from './pages/RunsPage';
 import { RunPage } from './pages/RunPage';
 import { HomePage } from './pages/HomePage';
@@ -7,7 +7,6 @@ import { SettingsPage } from './pages/SettingsPage';
 import { useTheme } from './lib/useTheme';
 
 const links = [
-  { to: '/', label: 'Home', end: true },
   { to: '/runs', label: 'Run history', end: false },
   { to: '/settings', label: 'Settings', end: false },
 ];
@@ -42,10 +41,10 @@ export function App() {
     <div className="min-h-screen bg-gray-50 text-gray-900 antialiased dark:bg-gray-950 dark:text-gray-100">
       <header className="sticky top-0 z-10 border-b border-gray-200 bg-white/80 backdrop-blur dark:border-gray-800 dark:bg-gray-900/80">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
-          <span className="flex items-center gap-2 font-semibold tracking-tight">
+          <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
             <span className="inline-flex size-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">A</span>
             Agent
-          </span>
+          </Link>
           <nav className="flex flex-1 gap-1">
             {links.map((l) => (
               <NavLink
