@@ -4,6 +4,7 @@ Lokalni Node/TypeScript servis koji uzima taskove iz project managera, pokreće 
 
 ## Dokumenta
 
+- Tehnička dokumentacija: `.project_docs/README.md`. Pre izmene Claude čita odgovarajuće stranice u `.project_docs/modules/` i proverava ih prema kodu, a posle značajne izmene ažurira pogođene stranice.
 - Spec: `docs/superpowers/specs/2026-12-09-agent-harness-design.md`
 - Plan: `docs/superpowers/plans/2026-12-09-agent-harness.md`
 - Istraživanja: `reports/` i `research_notes/`

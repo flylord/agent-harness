@@ -1,0 +1,59 @@
+# HTTP API
+
+Definisan u `app/packages/harness/src/server/app.ts` (`buildServer`). Server sluša na `127.0.0.1:<port>` (podrazumevano 4780). Nema autentifikacije; pravila pristupa su u [security.md](security.md).
+
+Greške su JSON `{ "error": "<poruka>" }`. `HttpError` nosi svoj status; ostale 4xx greške Fastify-ja vraćaju "Neispravan zahtev.", ostalo 500.
+
+## Runovi
+
+| Metod | Ruta | Opis |
+| --- | --- | --- |
+| GET | `/api/runs?limit=N` | Najnoviji prvi; podrazumevano 100, najviše 1000 |
+| GET | `/api/runs/:id` | Jedan run, 404 ako ne postoji |
+| POST | `/api/runs/:id/stop` | Postavlja ručno otkazivanje; 409 ako run nije `running` |
+| GET | `/api/runs/:id/events` | SSE tok događaja, vidi dole |
+
+## Projekti
+
+| Metod | Ruta | Opis |
+| --- | --- | --- |
+| GET | `/api/projects` | Svi projekti |
+| PUT | `/api/projects` | Upsert jednog objekta ili niza. `repoPath` mora biti apsolutan postojeći direktorijum; prazan `checkCommand` postaje `null` |
+
+## Linije
+
+| Metod | Ruta | Opis |
+| --- | --- | --- |
+| GET | `/api/lanes` | Sve linije |
+| POST | `/api/lanes` | 201. Validacija ispod |
+| PUT | `/api/lanes/:id` | Delimična izmena (spaja se sa postojećom), ista validacija |
+| DELETE | `/api/lanes/:id` | 204; 409 ako linija ima aktivan run |
+
+Validacija linije: `model` iz `MODELS`, `effort` iz `EFFORTS`, projekat mora biti podešen, lista ne sme biti statusna lista projekta ni lista sa `finishedTask`, i ne sme već imati liniju (409). Ako PM ne vrati listu sa tim ID-jem, provera imena se preskače. Greška PM-a daje 502.
+
+## PM proksi
+
+| Metod | Ruta | Opis |
+| --- | --- | --- |
+| GET | `/api/pm/projects` | `listProjects` iz PM-a |
+| GET | `/api/pm/projects/:id/lists` | `listTaskLists` iz PM-a |
+
+## Podešavanja i blokovi
+
+| Metod | Ruta | Opis |
+| --- | --- | --- |
+| GET | `/api/settings` | `{ enabled, workingHours, pausedUntil }` |
+| PUT | `/api/settings` | Menja `enabled` i/ili `workingHours` (`HH:MM`); `pausedUntil` je samo za čitanje (400). Uključivanje odmah pokreće `scheduler.tick()` |
+| GET | `/api/blocks` | Blokirani taskovi |
+| DELETE | `/api/blocks/:pmTaskId` | Odblokira task, 204 |
+
+## SSE `/api/runs/:id/events`
+
+- Početni `seq` iz zaglavlja `Last-Event-ID` ili parametra `?after=`.
+- Šalje istoriju iz baze, pa nove događaje sa `EventEmitter`-a; svaki je `event: run-event`, `id: <seq>`, `data: <RunEvent JSON>`.
+- Svakih 500 ms proverava da li run više nije `running`; tada šalje preostale događaje i `event: end`, pa zatvara tok.
+- Ping komentar svakih 15 s.
+
+## Statički fajlovi
+
+Ako postoji `app/packages/monitor/dist`, servira se; svaki GET van `/api` koji ne nađe fajl vraća `index.html` (SPA rutiranje).
