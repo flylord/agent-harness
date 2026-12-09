@@ -11,6 +11,8 @@ export interface Block {
   createdAt: string;
 }
 
+export type CancelReason = 'manual' | 'shutdown';
+
 export type NewRun = Omit<Run, 'id' | 'finishedAt' | 'error' | 'costUsd' | 'status'>;
 export type LaneInput = Omit<Lane, 'id'> & { id?: number };
 
@@ -29,8 +31,9 @@ export interface Store {
   runningRuns(): Run[];
   appendEvent(e: Omit<RunEvent, 'seq'>): RunEvent;
   eventsAfter(runId: number, seq: number): RunEvent[];
-  requestCancel(runId: number): void;
+  requestCancel(runId: number, reason?: CancelReason): void;
   isCancelRequested(runId: number): boolean;
+  cancelReason(runId: number): CancelReason | null;
   block(pmTaskId: number, runId: number, reason: string): void;
   unblock(pmTaskId: number): void;
   blockedTaskIds(): Set<number>;
@@ -167,10 +170,14 @@ export function openStore(path: string): Store {
     },
     eventsAfter: (runId, seq) => all('SELECT * FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq', runId, seq).map(toEvent),
 
-    requestCancel(runId) {
-      run('UPDATE runs SET cancel_requested = 1 WHERE id = ?', runId);
+    requestCancel(runId, reason = 'manual') {
+      run('UPDATE runs SET cancel_requested = ? WHERE id = ?', reason === 'shutdown' ? 2 : 1, runId);
     },
-    isCancelRequested: (runId) => one('SELECT cancel_requested FROM runs WHERE id = ?', runId)?.cancel_requested === 1,
+    isCancelRequested: (runId) => (one('SELECT cancel_requested FROM runs WHERE id = ?', runId)?.cancel_requested ?? 0) > 0,
+    cancelReason(runId) {
+      const v = one('SELECT cancel_requested FROM runs WHERE id = ?', runId)?.cancel_requested;
+      return v === 2 ? 'shutdown' : v === 1 ? 'manual' : null;
+    },
 
     block(pmTaskId, runId, reason) {
       run(

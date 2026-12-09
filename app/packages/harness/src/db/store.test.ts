@@ -94,6 +94,15 @@ describe('cancel', () => {
     expect(store.isCancelRequested(run.id)).toBe(false);
     store.requestCancel(run.id);
     expect(store.isCancelRequested(run.id)).toBe(true);
+    expect(store.cancelReason(run.id)).toBe('manual');
+  });
+
+  it('records a shutdown reason', () => {
+    const run = newRun(1);
+    expect(store.cancelReason(run.id)).toBeNull();
+    store.requestCancel(run.id, 'shutdown');
+    expect(store.isCancelRequested(run.id)).toBe(true);
+    expect(store.cancelReason(run.id)).toBe('shutdown');
   });
 });
 

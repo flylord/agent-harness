@@ -155,9 +155,13 @@ function streamRun(req: FastifyRequest, reply: FastifyReply, deps: ServerDeps, r
   };
   const finishIfDone = (): void => {
     if (closed) return;
-    if (store.getRun(run.id)?.status === 'running') return;
-    for (const e of store.eventsAfter(run.id, last)) send(e);
-    raw.write('event: end\ndata: {}\n\n');
+    try {
+      if (store.getRun(run.id)?.status === 'running') return;
+      for (const e of store.eventsAfter(run.id, last)) send(e);
+      raw.write('event: end\ndata: {}\n\n');
+    } catch (err) {
+      console.error(`SSE tok runa ${run.id} nije uspeo: ${err instanceof Error ? err.message : String(err)}`);
+    }
     cleanup();
     raw.end();
   };
@@ -233,6 +237,26 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     return Array.isArray(req.body) ? projects : projects[0];
   });
 
+  const pmCall = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      throw new HttpError(502, `PM nije dostupan: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const validateLane = async (lane: Omit<LaneInput, 'id'>): Promise<void> => {
+    const project = store.getProject(lane.pmProjectId);
+    if (!project) throw bad('Projekat ove linije nije podešen.');
+    const lists = await pmCall(() => pm.listTaskLists(lane.pmProjectId));
+    const target = lists.find((l) => l.id === lane.pmTaskListId);
+    if (!target) return;
+    if (target.name === project.inProgressListName || target.name === project.inReviewListName) {
+      throw bad(`Lista "${target.name}" je statusna lista projekta i ne može biti lista linije.`);
+    }
+    if (target.finishedTask) throw bad(`Lista "${target.name}" je lista završenih taskova i ne može biti lista linije.`);
+  };
+
   const ensureFreeList = (pmTaskListId: number, selfId: number | null): void => {
     if (store.listLanes().some((l) => l.pmTaskListId === pmTaskListId && l.id !== selfId)) {
       throw new HttpError(409, 'Za ovu listu već postoji linija.');
@@ -242,6 +266,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.get('/api/lanes', async () => store.listLanes());
   app.post('/api/lanes', async (req, reply) => {
     const lane = parseLane(req.body);
+    await validateLane(lane);
     ensureFreeList(lane.pmTaskListId, null);
     return reply.status(201).send(store.saveLane(lane));
   });
@@ -250,6 +275,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const existing = store.listLanes().find((l) => l.id === laneId);
     if (!existing) throw new HttpError(404, 'Linija ne postoji.');
     const lane = parseLane({ ...existing, ...asBody(req.body) });
+    await validateLane(lane);
     ensureFreeList(lane.pmTaskListId, laneId);
     return store.saveLane({ ...lane, id: laneId });
   });
@@ -261,13 +287,6 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     return reply.status(204).send();
   });
 
-  const pmCall = async <T>(fn: () => Promise<T>): Promise<T> => {
-    try {
-      return await fn();
-    } catch (err) {
-      throw new HttpError(502, `PM nije dostupan: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
   app.get('/api/pm/projects', async () => pmCall(() => pm.listProjects()));
   app.get('/api/pm/projects/:id/lists', async (req) => {
     const projectId = paramId((req.params as { id: string }).id);

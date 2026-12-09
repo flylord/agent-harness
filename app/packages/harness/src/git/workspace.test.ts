@@ -34,6 +34,14 @@ describe('prepareWorktree', () => {
     expect(git(r.path, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('agent/task-7');
   });
 
+  it('serialises concurrent calls on one repo for different tasks', async () => {
+    const [a, b, c] = await Promise.all([prepareWorktree(repo, 'main', 1), prepareWorktree(repo, 'main', 2), prepareWorktree(repo, 'main', 3)]);
+    for (const [r, id] of [[a, 1], [b, 2], [c, 3]] as const) {
+      expect(r.branch).toBe(`agent/task-${id}`);
+      expect(existsSync(join(r.path, 'a.txt'))).toBe(true);
+    }
+  });
+
   it('is idempotent for the same task', async () => {
     const first = await prepareWorktree(repo, 'main', 7);
     const second = await prepareWorktree(repo, 'main', 7);

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,6 +54,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'harness-api-'));
   store = openStore(':memory:');
   pm = new FakePmClient();
+  store.upsertProject(projectBody());
   events = new EventEmitter();
   ticks = 0;
   app = await build();
@@ -81,6 +82,31 @@ describe('lanes', () => {
     expect(created.statusCode).toBe(201);
     const list = await app.inject({ method: 'GET', url: '/api/lanes' });
     expect(list.json()).toEqual([{ ...laneBody, id: created.json().id, enabled: false }]);
+  });
+
+  it('rejects a lane whose project does not exist', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, pmProjectId: 99 } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toContain('Projekat');
+    expect(store.listLanes()).toEqual([]);
+  });
+
+  it('rejects the In Progress and In Review lists and finished lists', async () => {
+    pm.taskLists.set(10, [
+      { id: 100, name: 'Agent', finishedTask: false, tasks: [] },
+      { id: 101, name: 'In Progress', finishedTask: false, tasks: [] },
+      { id: 102, name: 'In Review', finishedTask: false, tasks: [] },
+      { id: 103, name: 'Done', finishedTask: true, tasks: [] },
+    ]);
+    for (const pmTaskListId of [101, 102, 103]) {
+      const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, pmTaskListId } });
+      expect(res.statusCode).toBe(400);
+      expect(typeof res.json().error).toBe('string');
+    }
+    const put = await app.inject({ method: 'POST', url: '/api/lanes', payload: laneBody });
+    expect(put.statusCode).toBe(201);
+    const moved = await app.inject({ method: 'PUT', url: `/api/lanes/${put.json().id}`, payload: { ...laneBody, pmTaskListId: 101 } });
+    expect(moved.statusCode).toBe(400);
   });
 
   it('rejects a second lane on the same task list with 409', async () => {
@@ -293,6 +319,42 @@ describe('guards', () => {
     });
     expect(res.status).toBe(200);
     expect(store.isCancelRequested(run.id)).toBe(true);
+  });
+});
+
+describe('sse failure', () => {
+  it('ends the stream and removes its listener when the store throws while polling', async () => {
+    const run = makeRun();
+    addEvent(run.id, 'old');
+    let broken = false;
+    const flaky = new Proxy(store, {
+      get(target, prop, receiver) {
+        if (broken && (prop === 'getRun' || prop === 'eventsAfter')) {
+          return () => {
+            throw new Error('baza nedostupna');
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const flakyApp = buildServer({ store: flaky, pm, scheduler: { tick: async () => undefined }, events, staticDir: null, port: 0 });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await flakyApp.listen({ host: '127.0.0.1', port: 0 });
+    try {
+      const port = (flakyApp.server.address() as { port: number }).port;
+      const res = await fetch(`http://127.0.0.1:${port}/api/runs/${run.id}/events`);
+      const reader = res.body!.getReader();
+      await reader.read();
+      expect(events.listenerCount('run-event')).toBe(1);
+      broken = true;
+      let done = false;
+      while (!done) done = (await reader.read()).done;
+      expect(events.listenerCount('run-event')).toBe(0);
+      expect(errors).toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+      await flakyApp.close();
+    }
   });
 });
 

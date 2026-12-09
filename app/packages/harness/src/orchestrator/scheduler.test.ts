@@ -119,6 +119,27 @@ describe('isActive', () => {
   });
 });
 
+describe('Scheduler interval', () => {
+  it('logs a failing tick instead of raising an unhandled rejection', async () => {
+    store.setSetting('enabled', true);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown): void => void unhandled.push(e);
+    process.on('unhandledRejection', onUnhandled);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    store.listLanes = () => {
+      throw new Error('baza puklo');
+    };
+    const s = new Scheduler(deps(), 5);
+    s.start();
+    await new Promise((r) => setTimeout(r, 60));
+    await s.stop();
+    process.off('unhandledRejection', onUnhandled);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('baza puklo'));
+    expect(unhandled).toEqual([]);
+    errors.mockRestore();
+  });
+});
+
 describe('Scheduler', () => {
   it('starts only one run when ticked twice while it runs', async () => {
     store.setSetting('enabled', true);

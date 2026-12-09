@@ -33,7 +33,14 @@ export function failureComment(run: Run, reason: string, checkOutput: string | n
     `Agent nije završio task. ${header(run)}`,
     `Razlog: ${head(reason, MAX_SECTION)}`,
     checkOutput === null ? null : `Izlaz provere:\n${tail(checkOutput.trim() || 'prazno', MAX_SECTION)}`,
-    'Task je blokiran dok ga Human ne pusti iz GUI.',
+    'Task je blokiran dok se ne pusti iz GUI.',
+  ]);
+}
+
+export function shutdownComment(run: Run): string {
+  return join([
+    `Agent je prekinut jer je harness zaustavljen. ${header(run)}`,
+    'Task nije blokiran, vraćen je u listu linije i može ponovo da se uzme.',
   ]);
 }
 

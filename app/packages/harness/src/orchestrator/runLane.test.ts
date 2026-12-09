@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -214,6 +214,75 @@ describe('runLaneOnce', () => {
     expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
     expect(comments()[0]).toContain('zaustavljeno ručno');
     expect(store.blockedTaskIds()).toEqual(new Set([7]));
+  });
+
+  it('shutdown cancel: moves back, says harness stopped, does not block', async () => {
+    claudeResult = outcome({ status: 'canceled', error: 'canceled' });
+    const base = deps();
+    const d: Deps = {
+      ...base,
+      runClaude: async (o) => {
+        store.requestCancel(store.runningRuns()[0]!.id, 'shutdown');
+        return base.runClaude(o);
+      },
+    };
+    const run = await runLaneOnce(d, lane, new Set());
+    expect(run?.status).toBe('canceled');
+    expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
+    expect(comments()[0]).toContain('harness zaustavljen');
+    expect(comments()[0]).toContain('nije blokiran');
+    expect(comments()[0]).not.toContain('zaustavljeno ručno');
+    expect(comments()[0]).not.toContain('Human');
+    expect(store.blockedTaskIds().size).toBe(0);
+  });
+
+  it('manual cancel stays blocked with the manual label', async () => {
+    claudeResult = outcome({ status: 'canceled', error: 'canceled' });
+    const base = deps();
+    const d: Deps = {
+      ...base,
+      runClaude: async (o) => {
+        store.requestCancel(store.runningRuns()[0]!.id);
+        return base.runClaude(o);
+      },
+    };
+    await runLaneOnce(d, lane, new Set());
+    expect(comments()[0]).toContain('zaustavljeno ručno');
+    expect(store.blockedTaskIds()).toEqual(new Set([7]));
+  });
+
+  it('failure comment has no Human and mentions the GUI', async () => {
+    claudeResult = outcome({ status: 'failed', error: 'puklo' });
+    await runLaneOnce(deps(), lane, new Set());
+    expect(comments()[0]).not.toContain('Human');
+    expect(comments()[0]).toContain('dok se ne pusti iz GUI');
+  });
+
+  it('finishes the run exactly once when store.block throws', async () => {
+    claudeResult = outcome({ status: 'failed', error: 'puklo' });
+    const realBlock = store.block.bind(store);
+    store.block = () => {
+      throw new Error('disk pun');
+    };
+    const finish = vi.spyOn(store, 'finishRun');
+    const run = await runLaneOnce(deps(), lane, new Set());
+    store.block = realBlock;
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(run?.status).toBe('failed');
+    expect(run?.error).toContain('disk pun');
+    expect(store.runningRuns()).toEqual([]);
+    expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
+  });
+
+  it('finishes the run when setSetting throws on a limit', async () => {
+    claudeResult = outcome({ status: 'limited', resetsAt: 1_800_000_000 });
+    store.setSetting = () => {
+      throw new Error('zaključano');
+    };
+    const run = await runLaneOnce(deps(), lane, new Set());
+    expect(run?.status).toBe('limited');
+    expect(run?.error).toContain('zaključano');
+    expect(store.runningRuns()).toEqual([]);
   });
 
   it('returns null without writes when the task moved before start', async () => {

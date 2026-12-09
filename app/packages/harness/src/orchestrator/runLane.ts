@@ -9,7 +9,7 @@ import { buildPrompt, SYSTEM_APPEND } from '../runner/prompt.js';
 import type { runClaude } from '../runner/spawnClaude.js';
 import type { Outcome } from '../runner/parseClaude.js';
 import type { commitAll, hasChanges, prepareWorktree, runCheck } from '../git/workspace.js';
-import { failureComment, limitComment, successComment } from './comments.js';
+import { failureComment, limitComment, shutdownComment, successComment } from './comments.js';
 
 export const RUN_TIMEOUT_MS = 2_700_000;
 export const CHECK_TIMEOUT_MS = 600_000;
@@ -44,7 +44,8 @@ export function resolveStatusLists(lists: PmTaskList[], project: Project): { inP
 type Verdict =
   | { kind: 'success'; commitHash: string; checkOutput: string }
   | { kind: 'failure'; status: RunStatus; reason: string; checkOutput: string | null }
-  | { kind: 'limited'; resetsAt: number };
+  | { kind: 'limited'; resetsAt: number }
+  | { kind: 'shutdown' };
 
 export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<number>): Promise<Run | null> {
   const { store, pm, git } = deps;
@@ -127,36 +128,55 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       },
       shouldCancel: () => store.isCancelRequested(run.id),
     });
-    verdict = await judge(deps, project, task, worktree.path, outcome, (t) => emit(run.id, 'harness', t));
+    verdict = await judge(deps, project, task, run.id, worktree.path, outcome, (t) => emit(run.id, 'harness', t));
   } catch (err) {
     verdict = { kind: 'failure', status: 'failed', reason: message(err), checkOutput: null };
   }
 
-  let status: RunStatus;
-  let error: string | null;
-  if (verdict.kind === 'success') {
-    status = 'succeeded';
-    error = null;
-    await pmWrite(run.id, 'premeštanje u review', () => pm.moveTask(task.id, lists.inReview));
-    await pmWrite(run.id, 'komentar', () =>
-      pm.addComment(task.id, successComment(run, verdict.commitHash, verdict.checkOutput, agentReport)),
-    );
-  } else if (verdict.kind === 'limited') {
-    status = 'limited';
-    error = outcome.error;
-    store.setSetting('pausedUntil', verdict.resetsAt);
-    await pmWrite(run.id, 'vraćanje taska', () => pm.moveTask(task.id, lane.pmTaskListId));
-    await pmWrite(run.id, 'komentar', () => pm.addComment(task.id, limitComment(verdict.resetsAt, run)));
-  } else {
-    status = verdict.status;
-    error = verdict.reason;
-    store.block(task.id, run.id, verdict.reason);
-    await pmWrite(run.id, 'vraćanje taska', () => pm.moveTask(task.id, lane.pmTaskListId));
-    await pmWrite(run.id, 'komentar', () => pm.addComment(task.id, failureComment(run, verdict.reason, verdict.checkOutput)));
+  let status: RunStatus = 'failed';
+  let error: string | null = null;
+  let writeError: string | null = null;
+  const noteWriteError = (err: unknown): void => {
+    writeError = [writeError, `zapis stanja nije uspeo: ${message(err)}`].filter(Boolean).join('\n');
+  };
+  const guard = (fn: () => void): void => {
+    try {
+      fn();
+    } catch (err) {
+      noteWriteError(err);
+    }
+  };
+  try {
+    if (verdict.kind === 'success') {
+      status = 'succeeded';
+      await pmWrite(run.id, 'premeštanje u review', () => pm.moveTask(task.id, lists.inReview));
+      await pmWrite(run.id, 'komentar', () =>
+        pm.addComment(task.id, successComment(run, verdict.commitHash, verdict.checkOutput, agentReport)),
+      );
+    } else if (verdict.kind === 'limited') {
+      status = 'limited';
+      error = outcome.error;
+      guard(() => store.setSetting('pausedUntil', verdict.resetsAt));
+      await pmWrite(run.id, 'vraćanje taska', () => pm.moveTask(task.id, lane.pmTaskListId));
+      await pmWrite(run.id, 'komentar', () => pm.addComment(task.id, limitComment(verdict.resetsAt, run)));
+    } else if (verdict.kind === 'shutdown') {
+      status = 'canceled';
+      error = 'harness zaustavljen';
+      await pmWrite(run.id, 'vraćanje taska', () => pm.moveTask(task.id, lane.pmTaskListId));
+      await pmWrite(run.id, 'komentar', () => pm.addComment(task.id, shutdownComment(run)));
+    } else {
+      status = verdict.status;
+      error = verdict.reason;
+      guard(() => store.block(task.id, run.id, verdict.reason));
+      await pmWrite(run.id, 'vraćanje taska', () => pm.moveTask(task.id, lane.pmTaskListId));
+      await pmWrite(run.id, 'komentar', () => pm.addComment(task.id, failureComment(run, verdict.reason, verdict.checkOutput)));
+    }
+  } catch (err) {
+    noteWriteError(err);
+  } finally {
+    const fullError = [error, writeError, ...pmErrors].filter((e): e is string => !!e).join('\n') || null;
+    store.finishRun(run.id, status, fullError, outcome.costUsd);
   }
-
-  const fullError = [error, ...pmErrors].filter((e): e is string => !!e).join('\n') || null;
-  store.finishRun(run.id, status, fullError, outcome.costUsd);
   return store.getRun(run.id);
 }
 
@@ -164,11 +184,15 @@ async function judge(
   deps: Deps,
   project: Project,
   task: { id: number; name: string },
+  runId: number,
   path: string,
   outcome: Outcome,
   note: (text: string) => void,
 ): Promise<Verdict> {
-  if (outcome.status === 'canceled') return { kind: 'failure', status: 'canceled', reason: 'zaustavljeno ručno', checkOutput: null };
+  if (outcome.status === 'canceled') {
+    if (deps.store.cancelReason(runId) === 'shutdown') return { kind: 'shutdown' };
+    return { kind: 'failure', status: 'canceled', reason: 'zaustavljeno ručno', checkOutput: null };
+  }
   if (outcome.status === 'limited') {
     const resetsAt = outcome.resetsAt ?? Math.floor(deps.now().getTime() / 1000) + LIMIT_FALLBACK_S;
     return { kind: 'limited', resetsAt };

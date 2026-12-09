@@ -78,7 +78,29 @@ async function branchExists(repoPath: string, branch: string): Promise<boolean> 
   }
 }
 
-export async function prepareWorktree(
+const repoLocks = new Map<string, Promise<unknown>>();
+
+async function withRepoLock<T>(repoPath: string, fn: () => Promise<T>): Promise<T> {
+  const key = await realpath(repoPath).catch(() => resolve(repoPath));
+  const previous = repoLocks.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(fn);
+  repoLocks.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (repoLocks.get(key) === next) repoLocks.delete(key);
+  }
+}
+
+export function prepareWorktree(
+  repoPath: string,
+  baseBranch: string,
+  pmTaskId: number,
+): Promise<{ path: string; branch: string }> {
+  return withRepoLock(repoPath, () => prepareWorktreeLocked(repoPath, baseBranch, pmTaskId));
+}
+
+async function prepareWorktreeLocked(
   repoPath: string,
   baseBranch: string,
   pmTaskId: number,

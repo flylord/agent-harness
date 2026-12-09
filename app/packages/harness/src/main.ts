@@ -65,7 +65,7 @@ async function main(): Promise<void> {
     const stopped = scheduler.stop();
     await withCap(stopped, SCHEDULER_STOP_CAP_MS);
     const running = store.runningRuns();
-    for (const run of running) store.requestCancel(run.id);
+    for (const run of running) store.requestCancel(run.id, 'shutdown');
     if (running.length > 0) await withCap(stopped, CANCEL_GRACE_MS);
     await server.close();
     process.exit(0);

@@ -37,7 +37,7 @@ export async function recoverLostRuns(deps: Deps): Promise<number> {
       await pm.moveTask(run.pmTaskId, lane.pmTaskListId);
       await pm.addComment(
         run.pmTaskId,
-        `Run #${run.id} je prekinut jer je harness restartovan. Task je vraćen u listu linije i blokiran dok ga Human ne pusti iz GUI.`,
+        `Run #${run.id} je prekinut jer je harness restartovan. Task je vraćen u listu linije i blokiran dok se ne pusti iz GUI.`,
       );
     } catch (err) {
       console.error(`oporavak runa ${run.id} nije uspeo: ${message(err)}`);
@@ -58,7 +58,9 @@ export class Scheduler {
 
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.tick(), this.intervalMs);
+    this.timer = setInterval(() => {
+      this.tick().catch((err) => console.error(`tick nije uspeo: ${message(err)}`));
+    }, this.intervalMs);
   }
 
   async stop(): Promise<void> {

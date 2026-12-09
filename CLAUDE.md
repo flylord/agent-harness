@@ -26,4 +26,5 @@ Lokalni Node/TypeScript servis koji uzima taskove iz project managera, pokreće 
 - Human piše, Claude implementira prema planu, task po task.
 - Claude ne pravi grane i ne pushuje. Commit ide na master.
 - Bez komentara u kodu osim kad je neophodan, jedna linija.
+- Ponovo korišćen worktree posle odblokiranja taska zadržava nekomitovane izmene prethodnog runa.
 - Podaci žive samo u `data/` i nisu u gitu.
