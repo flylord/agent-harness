@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -44,8 +44,8 @@ function makeRun(): Run {
 const addEvent = (runId: number, text: string): RunEvent =>
   store.appendEvent({ runId, ts: new Date().toISOString(), kind: 'assistant', text, raw: null });
 
-async function build(staticDir: string | null = null): Promise<FastifyInstance> {
-  const server = buildServer({ store, pm, scheduler: { tick: async () => void ticks++ }, events, staticDir, port: 0, extraHosts: ['localhost:80'] });
+async function build(staticDir: string | null = null, catalogDir: string | null = null): Promise<FastifyInstance> {
+  const server = buildServer({ store, pm, scheduler: { tick: async () => void ticks++ }, events, staticDir, catalogDir, port: 0, extraHosts: ['localhost:80'] });
   await server.ready();
   return server;
 }
@@ -400,5 +400,46 @@ describe('static gui', () => {
     const missing = await build(join(dir, 'nope'));
     expect((await missing.inject({ url: '/' })).statusCode).toBe(404);
     await missing.close();
+  });
+});
+
+describe('GET /api/projects/:id/catalog', () => {
+  const withCatalog = async (pagePath: string): Promise<void> => {
+    const catalogDir = join(dir, 'catalog');
+    mkdirSync(catalogDir);
+    writeFileSync(join(catalogDir, 'proj.md'), `# Proj\n**Putanja:** \`${pagePath}\`\n`);
+    await app.close();
+    app = await build(null, catalogDir);
+  };
+
+  it('returns the matching page', async () => {
+    await withCatalog(dir);
+    const res = await app.inject({ method: 'GET', url: '/api/projects/10/catalog' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().file).toBe('proj.md');
+    expect(res.json().markdown).toContain('# Proj');
+  });
+
+  it('returns 404 when no page matches', async () => {
+    await withCatalog('/somewhere/else');
+    const res = await app.inject({ method: 'GET', url: '/api/projects/10/catalog' });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('returns 404 for unknown project', async () => {
+    await withCatalog(dir);
+    const res = await app.inject({ method: 'GET', url: '/api/projects/99/catalog' });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('returns 404 for non numeric id', async () => {
+    await withCatalog(dir);
+    const res = await app.inject({ method: 'GET', url: '/api/projects/abc/catalog' });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('returns 404 when catalogDir is null', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/projects/10/catalog' });
+    expect(res.statusCode).toBe(404);
   });
 });

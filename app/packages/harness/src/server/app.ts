@@ -6,6 +6,7 @@ import fastifyStatic from '@fastify/static';
 import { isEffort, isModel, type Project, type Run, type RunEvent } from '@harness/shared';
 import type { LaneInput, Store } from '../db/store.js';
 import type { PmClient } from '../pm/client.js';
+import { findCatalogPage } from '../catalog/findPage.js';
 import type { Scheduler } from '../orchestrator/scheduler.js';
 
 export interface ServerDeps {
@@ -14,6 +15,7 @@ export interface ServerDeps {
   scheduler: Pick<Scheduler, 'tick'>;
   events: EventEmitter;
   staticDir: string | null;
+  catalogDir?: string | null;
   port: number;
   extraHosts?: string[];
 }
@@ -230,6 +232,14 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
 
   app.get('/api/projects', async () => store.listProjects());
+  app.get('/api/projects/:id/catalog', async (req) => {
+    const project = store.getProject(Number((req.params as { id: string }).id));
+    const page = project && deps.catalogDir ? findCatalogPage(deps.catalogDir, project.repoPath) : null;
+    if (page === null) {
+      throw new HttpError(404, 'Projekat nije u katalogu.');
+    }
+    return page;
+  });
   app.put('/api/projects', async (req) => {
     const list = Array.isArray(req.body) ? req.body : [req.body];
     const projects = list.map(parseProject);

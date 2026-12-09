@@ -19,6 +19,7 @@ const HARD_EXIT_MS = 17_000;
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const dataDir = join(repoRoot, 'data');
 const staticDir = join(repoRoot, 'app/packages/monitor/dist');
+const catalogDir = join(repoRoot, 'catalog/project_docs/project_catalog');
 
 const withCap = (promise: Promise<unknown>, ms: number): Promise<void> =>
   new Promise((done) => {
@@ -52,7 +53,7 @@ async function main(): Promise<void> {
   const scheduler = new Scheduler(deps);
   scheduler.start();
 
-  const server = buildServer({ store, pm, scheduler, events, staticDir, port: config.port });
+  const server = buildServer({ store, pm, scheduler, events, staticDir, catalogDir, port: config.port });
   await server.listen({ host: '127.0.0.1', port: config.port });
   console.log(`harness sluša na http://127.0.0.1:${config.port}`);
 
