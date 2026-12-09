@@ -63,8 +63,8 @@ const paramId = (raw: string): number => {
 function parseProject(raw: unknown): Project {
   const b = asBody(raw);
   const repoPath = text(b, 'repoPath');
-  if (!isAbsolute(repoPath)) throw bad('Putanja repozitorijuma mora biti apsolutna.');
-  if (!existsSync(repoPath) || !statSync(repoPath).isDirectory()) throw bad('Putanja repozitorijuma ne postoji ili nije direktorijum.');
+  if (!isAbsolute(repoPath)) throw bad('Putanja do projekta mora biti apsolutna, npr. /home/korisnik/projects/ime. Git URL nije dozvoljen.');
+  if (!existsSync(repoPath) || !statSync(repoPath).isDirectory()) throw bad('Putanja do projekta ne postoji ili nije direktorijum.');
   const check = b.checkCommand;
   if (check !== null && check !== undefined && typeof check !== 'string') throw bad('Polje "checkCommand" mora biti tekst ili null.');
   return {

@@ -78,7 +78,7 @@ function ProjectForm({ initial, isNew }: { initial: Project; isNew: boolean }) {
             />
           </Field>
         )}
-        <Field label="Putanja repozitorijuma">
+        <Field label="Putanja do projekta (lokalni git folder)">
           <input className={`${input} font-mono`} value={draft.repoPath} onChange={(e) => set('repoPath', e.target.value)} required />
         </Field>
         <Field label="Osnovna grana">
