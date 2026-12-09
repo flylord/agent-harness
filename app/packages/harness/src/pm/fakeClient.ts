@@ -7,7 +7,7 @@ export interface FakeCall {
 
 export class FakePmClient implements PmClient {
   calls: FakeCall[] = [];
-  projects: { id: number; name: string }[] = [];
+  projects: { id: number; name: string; repoUrl: string | null }[] = [];
   taskLists = new Map<number, PmTaskList[]>();
   tasks = new Map<number, PmTask>();
   comments = new Map<number, PmComment[]>();

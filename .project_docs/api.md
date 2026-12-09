@@ -36,7 +36,9 @@ Validacija linije: `model` iz `MODELS`, `effort` iz `EFFORTS`, projekat mora bit
 
 | Metod | Ruta | Opis |
 | --- | --- | --- |
-| GET | `/api/pm/projects` | `listProjects` iz PM-a |
+| GET | `/api/pm/projects` | `listProjects` iz PM-a, sa `repoUrl` (https URL iz `repoProvider` i `repoPath`, za github, gitlab i bitbucket, inače null) |
+| GET | `/api/repo-status?path=&branch=` | `repoStatus`: `missing`, `notGit`, `noBranch` ili `ready`, plus `origin` remote |
+| POST | `/api/repo-init` | `initRepo` za `{path, baseBranch, remoteUrl}`: pravi folder, `git init -b`, prazan commit, `remote add origin`; odbija postojeći repo i URL koji nije https. Ništa ne pushuje |
 | GET | `/api/pm/projects/:id/lists` | `listTaskLists` iz PM-a |
 
 ## Podešavanja i blokovi

@@ -22,7 +22,7 @@ export interface PmComment {
 }
 
 export interface PmClient {
-  listProjects(): Promise<{ id: number; name: string }[]>;
+  listProjects(): Promise<{ id: number; name: string; repoUrl: string | null }[]>;
   listTaskLists(projectId: number): Promise<PmTaskList[]>;
   getTask(id: number): Promise<PmTask>;
   listComments(taskId: number): Promise<PmComment[]>;

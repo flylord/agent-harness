@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,6 +62,8 @@ async function build(staticDir: string | null = null, catalogDir: string | null 
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'harness-api-'));
+  execFileSync('git', ['init', '-b', 'main'], { cwd: dir });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-m', 'init'], { cwd: dir });
   store = openStore(':memory:');
   pm = new FakePmClient();
   store.upsertProject(projectBody());
@@ -135,6 +138,18 @@ describe('lanes', () => {
       const res = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), repoPath } });
       expect(res.statusCode).toBe(400);
     }
+  });
+
+  it('rejects a folder that is not a git repo or lacks the base branch', async () => {
+    pm.taskLists.set(10, statusLists());
+    const plain = join(dir, 'plain');
+    mkdirSync(plain);
+    const notGit = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), repoPath: plain } });
+    expect(notGit.statusCode).toBe(400);
+    expect(notGit.json().error).toContain('not a git repository');
+    const noBranch = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), baseBranch: 'dev' } });
+    expect(noBranch.statusCode).toBe(400);
+    expect(noBranch.json().error).toContain('dev');
   });
 
   it('rejects a repoPath that is a file', async () => {
@@ -236,7 +251,7 @@ describe('blocked list', () => {
 
 describe('pm passthrough', () => {
   it('forwards projects and lists', async () => {
-    pm.projects = [{ id: 10, name: 'Proj' }];
+    pm.projects = [{ id: 10, name: 'Proj', repoUrl: null }];
     pm.taskLists.set(10, [{ id: 100, name: 'Todo', finishedTask: false, tasks: [] }]);
     expect((await app.inject({ method: 'GET', url: '/api/pm/projects' })).json()).toEqual(pm.projects);
     const lists = await app.inject({ method: 'GET', url: '/api/pm/projects/10/lists' });
@@ -461,5 +476,30 @@ describe('GET /api/projects/:id/catalog', () => {
   it('returns 404 when catalogDir is null', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/projects/10/catalog' });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('repo', () => {
+  it('reports the repo state', async () => {
+    const ready = await app.inject({ method: 'GET', url: `/api/repo-status?path=${encodeURIComponent(dir)}&branch=main` });
+    expect(ready.json()).toEqual({ state: 'ready', remote: null });
+    const missing = await app.inject({ method: 'GET', url: `/api/repo-status?path=${encodeURIComponent(join(dir, 'x'))}&branch=main` });
+    expect(missing.json().state).toBe('missing');
+    const relative = await app.inject({ method: 'GET', url: '/api/repo-status?path=rel&branch=main' });
+    expect(relative.statusCode).toBe(400);
+  });
+
+  it('initialises a repo with a remote', async () => {
+    const path = join(dir, 'new');
+    const res = await app.inject({ method: 'POST', url: '/api/repo-init', payload: { path, baseBranch: 'master', remoteUrl: 'https://github.com/a/b.git' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ state: 'ready', remote: 'https://github.com/a/b.git' });
+  });
+
+  it('refuses an existing repo and a non https remote', async () => {
+    const again = await app.inject({ method: 'POST', url: '/api/repo-init', payload: { path: dir, baseBranch: 'main', remoteUrl: null } });
+    expect(again.statusCode).toBe(400);
+    const plainHttp = await app.inject({ method: 'POST', url: '/api/repo-init', payload: { path: join(dir, 'n'), baseBranch: 'main', remoteUrl: 'http://example.com/a/b.git' } });
+    expect(plainHttp.statusCode).toBe(400);
   });
 });

@@ -3,6 +3,15 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { PmClient, PmComment, PmTask, PmTaskList } from './client.js';
 
 const MAX_COMMENT = 5000;
+const REPO_HOSTS: Record<string, string> = { github: 'github.com', gitlab: 'gitlab.com', bitbucket: 'bitbucket.org' };
+
+function repoUrl(provider: unknown, path: unknown): string | null {
+  const host = typeof provider === 'string' ? REPO_HOSTS[provider] : undefined;
+  if (host === undefined || typeof path !== 'string' || path.trim() === '') {
+    return null;
+  }
+  return `https://${host}/${path.trim().replace(/\.git$/, '')}.git`;
+}
 
 export type ToolCaller = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 export type RawToolCaller = (name: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -63,7 +72,7 @@ export function createPmClientFromCaller(call: ToolCaller): PmClient {
   return {
     async listProjects() {
       const rows = asArray(await call('list_projects', {}), 'list_projects');
-      return rows.map((p) => ({ id: num(p.id, 'list_projects', 'id'), name: text(p.name, 'list_projects', 'name') }));
+      return rows.map((p) => ({ id: num(p.id, 'list_projects', 'id'), name: text(p.name, 'list_projects', 'name'), repoUrl: repoUrl(p.repoProvider, p.repoPath) }));
     },
 
     async listTaskLists(projectId) {

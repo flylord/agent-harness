@@ -7,6 +7,7 @@ import { isEffort, isModel, type Project, type Run, type RunEvent } from '@harne
 import type { LaneInput, Store } from '../db/store.js';
 import type { PmClient } from '../pm/client.js';
 import { findCatalogPage } from '../catalog/findPage.js';
+import { initRepo, repoStatus } from '../git/workspace.js';
 import type { Scheduler } from '../orchestrator/scheduler.js';
 
 export interface ServerDeps {
@@ -278,6 +279,13 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     if (p.inProgressListId === p.inReviewListId) {
       throw bad('The In Progress and In Review lists must be different.');
     }
+    const repo = await repoStatus(p.repoPath, p.baseBranch);
+    if (repo.state === 'notGit') {
+      throw bad('The project path is not a git repository. Initialize it in the project wizard.');
+    }
+    if (repo.state === 'noBranch') {
+      throw bad(`The git repository has no branch "${p.baseBranch}".`);
+    }
     const lists = await pmCall(() => pm.listTaskLists(p.pmProjectId));
     const pick = (listId: number | null, label: string): string => {
       const list = lists.find((l) => l.id === listId);
@@ -354,6 +362,35 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     }
     store.deleteLane(laneId);
     return reply.status(204).send();
+  });
+
+  const absolutePath = (raw: unknown): string => {
+    if (typeof raw !== 'string' || !isAbsolute(raw.trim())) {
+      throw bad('The path must be absolute, e.g. /home/user/projects/name.');
+    }
+    return raw.trim();
+  };
+  const branchName = (raw: unknown): string => {
+    if (typeof raw !== 'string' || !/^[A-Za-z0-9._/-]+$/.test(raw) || raw.startsWith('-')) {
+      throw bad('Invalid branch name.');
+    }
+    return raw;
+  };
+  app.get('/api/repo-status', async (req) => {
+    const q = req.query as { path?: unknown; branch?: unknown };
+    return repoStatus(absolutePath(q.path), branchName(q.branch));
+  });
+  app.post('/api/repo-init', async (req) => {
+    const b = asBody(req.body);
+    const path = absolutePath(b.path);
+    const branch = branchName(b.baseBranch);
+    const remote = typeof b.remoteUrl === 'string' && b.remoteUrl.trim() !== '' ? b.remoteUrl.trim() : null;
+    try {
+      await initRepo(path, branch, remote);
+    } catch (err) {
+      throw bad(err instanceof Error ? err.message : 'git init failed');
+    }
+    return repoStatus(path, branch);
   });
 
   app.get('/api/pm/projects', async () => pmCall(() => pm.listProjects()));

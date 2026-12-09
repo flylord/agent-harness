@@ -6,6 +6,7 @@ import { button, ErrorText, Field, input, primaryButton } from '../lib/ui';
 import { emptyWizard, stepErrors, type WizardValues } from '../lib/wizard';
 import { AgentFields, HINT_AGENT_LIST } from './AgentFields';
 import { Modal } from './Modal';
+import { RepoPanel, useRepoStatus } from './RepoPanel';
 import { Select } from './Select';
 
 type Step = 1 | 2 | 3;
@@ -35,6 +36,8 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
   const pmProjects = useQuery({ queryKey: ['pmProjects'], queryFn: api.pmProjects });
   const lists = usePmLists(v.pmProjectId);
   const settings = useSettings();
+  const repo = useRepoStatus(v.repoPath.trim(), v.baseBranch.trim());
+  const pmProject = pmProjects.data?.find((p) => p.id === v.pmProjectId);
 
   const listOptions = (lists.data ?? []).map((l) => ({ value: l.id, label: l.name }));
   const set = (patch: Partial<WizardValues>): void => setV((old) => ({ ...old, ...patch }));
@@ -54,6 +57,7 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
           inReviewListName: '',
           inProgressListId: v.inProgressListId as number,
           inReviewListId: v.inReviewListId as number,
+          blockedListId: project?.blockedListId ?? null,
         });
         void queryClient.invalidateQueries({ queryKey: ['projects'] });
       };
@@ -92,6 +96,9 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
 
   const next = (): void => {
     const e = stepErrors(step, v, lists.data ?? []);
+    if (step === 1 && e.length === 0 && repo.data?.state !== 'ready') {
+      e.push('The path must be a git repo with the base branch. Initialize it above, or fix the path or branch.');
+    }
     setErrors(e);
     if (e.length > 0) {
       return;
@@ -144,6 +151,7 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
             <Field label="Base branch" hint="The branch the agent creates its own branch from for each task.">
               <input className={`${input} font-mono`} value={v.baseBranch} onChange={(e) => set({ baseBranch: e.target.value })} />
             </Field>
+            <RepoPanel path={v.repoPath.trim()} branch={v.baseBranch.trim()} suggestedRemote={pmProject?.repoUrl ?? null} />
             <Field
               label="Check command (optional)"
               hint="Applies to the whole project. Runs after the agent. If it fails, the task is sent back and blocked. Empty: no check, success as soon as the agent changes something."

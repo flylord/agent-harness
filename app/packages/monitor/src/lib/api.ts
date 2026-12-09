@@ -4,6 +4,12 @@ import type { Effort, Lane, Model, Project, Run } from '@harness/shared';
 export interface PmProject {
   id: number;
   name: string;
+  repoUrl: string | null;
+}
+
+export interface RepoStatus {
+  state: 'missing' | 'notGit' | 'noBranch' | 'ready';
+  remote: string | null;
 }
 
 export interface PmTaskList {
@@ -71,6 +77,10 @@ export const api = {
   projects: () => request<Project[]>('/api/projects'),
   projectCatalog: (pmProjectId: number) => request<{ markdown: string; file: string }>(`/api/projects/${pmProjectId}/catalog`),
   saveProject: (body: Project) => request<Project>('/api/projects', { method: 'PUT', body }),
+  repoStatus: (path: string, branch: string) =>
+    request<RepoStatus>(`/api/repo-status?path=${encodeURIComponent(path)}&branch=${encodeURIComponent(branch)}`),
+  initRepo: (body: { path: string; baseBranch: string; remoteUrl: string | null }) =>
+    request<RepoStatus>('/api/repo-init', { method: 'POST', body }),
   pmProjects: () => request<PmProject[]>('/api/pm/projects'),
   pmLists: (projectId: number) => request<PmTaskList[]>(`/api/pm/projects/${projectId}/lists`),
   settings: () => request<Settings>('/api/settings'),

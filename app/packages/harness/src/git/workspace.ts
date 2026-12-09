@@ -232,3 +232,72 @@ export async function commitAll(path: string, message: string): Promise<string> 
   }
   return (await git(path, ['rev-parse', 'HEAD'])).trim();
 }
+
+export type RepoState = 'missing' | 'notGit' | 'noBranch' | 'ready';
+
+export interface RepoStatus {
+  state: RepoState;
+  remote: string | null;
+}
+
+async function isRepoRoot(path: string): Promise<boolean> {
+  try {
+    await assertToplevel(path);
+    return true;
+  } catch (err) {
+    if (err instanceof Error) {
+      return false;
+    }
+    throw err;
+  }
+}
+
+async function gitOrNull(cwd: string, args: string[]): Promise<string | null> {
+  try {
+    const out = (await git(cwd, args)).trim();
+    return out === '' ? null : out;
+  } catch (err) {
+    if (err instanceof Error) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function repoStatus(path: string, baseBranch: string): Promise<RepoStatus> {
+  const info = await stat(path).catch((err: unknown) => {
+    if (err instanceof Error) {
+      return null;
+    }
+    throw err;
+  });
+  if (info === null || !info.isDirectory()) {
+    return { state: 'missing', remote: null };
+  }
+  if (!(await isRepoRoot(path))) {
+    return { state: 'notGit', remote: null };
+  }
+  const remote = await gitOrNull(path, ['config', '--get', 'remote.origin.url']);
+  const branch = await gitOrNull(path, ['rev-parse', '--verify', '--quiet', `refs/heads/${baseBranch}`]);
+  return { state: branch === null ? 'noBranch' : 'ready', remote };
+}
+
+export async function initRepo(path: string, baseBranch: string, remoteUrl: string | null): Promise<void> {
+  if (remoteUrl !== null && !remoteUrl.startsWith('https://')) {
+    throw new Error('The remote URL must start with https://');
+  }
+  if ((await repoStatus(path, baseBranch)).state !== 'missing' && (await isRepoRoot(path))) {
+    throw new Error(`${path} is already a git repository`);
+  }
+  await mkdir(path, { recursive: true });
+  try {
+    await git(path, ['init', '-b', baseBranch]);
+    const identity = (await gitOrNull(path, ['config', 'user.email'])) === null ? ['-c', 'user.name=agent-harness', '-c', 'user.email=agent-harness@localhost'] : [];
+    await git(path, [...identity, 'commit', '--allow-empty', '-m', 'init']);
+    if (remoteUrl !== null) {
+      await git(path, ['remote', 'add', 'origin', remoteUrl]);
+    }
+  } catch (err) {
+    throw gitError(err);
+  }
+}

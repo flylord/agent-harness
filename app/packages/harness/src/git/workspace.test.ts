@@ -331,3 +331,39 @@ describe('git hardening', () => {
     expect(existsSync(marker)).toBe(false);
   });
 });
+
+describe('repoStatus and initRepo', () => {
+  it('reports each state', async () => {
+    const { repoStatus } = await import('./workspace.js');
+    expect(await repoStatus(join(repo, 'nope'), 'main')).toEqual({ state: 'missing', remote: null });
+    const plain = join(repo, 'plain');
+    mkdirSync(plain);
+    expect((await repoStatus(plain, 'main')).state).toBe('notGit');
+    expect((await repoStatus(repo, 'other')).state).toBe('noBranch');
+    expect(await repoStatus(repo, 'main')).toEqual({ state: 'ready', remote: null });
+  });
+
+  it('creates folder, repo, empty commit on the base branch and origin', async () => {
+    const { initRepo, repoStatus } = await import('./workspace.js');
+    const target = join(repo, 'new', 'proj');
+    await initRepo(target, 'master', 'https://github.com/acme/test.git');
+    expect(await repoStatus(target, 'master')).toEqual({ state: 'ready', remote: 'https://github.com/acme/test.git' });
+    expect(git(target, 'log', '--oneline').trim().split('\n')).toHaveLength(1);
+  });
+
+  it('inits an existing plain folder without a remote and keeps its files', async () => {
+    const { initRepo, repoStatus } = await import('./workspace.js');
+    const plain = join(repo, 'plain');
+    mkdirSync(plain);
+    writeFileSync(join(plain, 'x.txt'), 'x');
+    await initRepo(plain, 'master', null);
+    expect(await repoStatus(plain, 'master')).toEqual({ state: 'ready', remote: null });
+    expect(readFileSync(join(plain, 'x.txt'), 'utf8')).toBe('x');
+  });
+
+  it('refuses an existing git repo and a non https remote', async () => {
+    const { initRepo } = await import('./workspace.js');
+    await expect(initRepo(repo, 'main', null)).rejects.toThrow('already a git repository');
+    await expect(initRepo(join(repo, 'n'), 'master', 'git@github.com:a/b.git')).rejects.toThrow('https');
+  });
+});

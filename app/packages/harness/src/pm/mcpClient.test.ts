@@ -60,9 +60,19 @@ describe('pm client', () => {
     expect(lists).toEqual([{ id: 100, name: 'To Do', finishedTask: false, tasks: [{ id: 397, name: 'Open', position: 0 }] }]);
   });
 
-  it('listProjects keeps id and name', async () => {
-    const { call } = recorder([{ id: 1, name: 'Project Manager', other: true }]);
-    expect(await createPmClientFromCaller(call).listProjects()).toEqual([{ id: 1, name: 'Project Manager' }]);
+  it('listProjects keeps id and name and builds an https repo url', async () => {
+    const { call } = recorder([
+      { id: 1, name: 'Project Manager', other: true, repoProvider: null, repoPath: null },
+      { id: 2, name: 'Gh', repoProvider: 'github', repoPath: 'acme/test' },
+      { id: 3, name: 'Gl', repoProvider: 'gitlab', repoPath: 'acme/x' },
+      { id: 4, name: 'Odd', repoProvider: 'svn', repoPath: 'acme/y' },
+    ]);
+    expect(await createPmClientFromCaller(call).listProjects()).toEqual([
+      { id: 1, name: 'Project Manager', repoUrl: null },
+      { id: 2, name: 'Gh', repoUrl: 'https://github.com/acme/test.git' },
+      { id: 3, name: 'Gl', repoUrl: 'https://gitlab.com/acme/x.git' },
+      { id: 4, name: 'Odd', repoUrl: null },
+    ]);
   });
 
   it('listComments maps defensively and sorts ascending', async () => {
