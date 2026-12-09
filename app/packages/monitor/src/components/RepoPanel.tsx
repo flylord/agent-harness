@@ -26,22 +26,45 @@ export function RepoPanel({ path, branch, suggestedRemote }: { path: string; bra
   const { state, remote: currentRemote } = status.data;
   if (state === 'ready') {
     return (
-      <p className="text-sm text-green-700 dark:text-green-400">
-        Git repo is ready on branch {branch}. {currentRemote ? `Remote: ${currentRemote}` : 'No remote.'}
-      </p>
+      <div className="space-y-1 rounded-lg border border-green-300 bg-green-50 p-4 text-sm dark:border-green-500/40 dark:bg-green-500/10">
+        <p className="font-medium text-green-800 dark:text-green-300">Git repo is ready on branch {branch}</p>
+        <p className={muted}>
+          Remote: <span className="font-mono break-all">{currentRemote ?? 'none'}</span>
+        </p>
+      </div>
     );
   }
   if (state === 'noBranch') {
-    return <p className="text-sm text-red-600 dark:text-red-400">This git repo has no branch "{branch}". Pick an existing branch.</p>;
+    return (
+      <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">
+        This git repo has no branch "{branch}". Enter an existing branch.
+      </div>
+    );
   }
   return (
-    <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
-      <p>{state === 'missing' ? 'This folder does not exist.' : 'This folder is not a git repo.'} The agent needs a git repo to work in.</p>
-      <p className={muted}>Initialize creates the folder if needed, runs git init on branch {branch}, makes an empty first commit and adds the remote. Nothing is pushed.</p>
-      <input className={`${input} font-mono`} value={remoteValue} onChange={(e) => setRemote(e.target.value)} placeholder="https://github.com/owner/repo.git (optional)" />
-      <button type="button" className={primaryButton} onClick={() => init.mutate()} disabled={init.isPending}>
-        Initialize git repo
-      </button>
+    <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
+      <div className="space-y-1">
+        <p className="font-medium text-amber-900 dark:text-amber-200">
+          {state === 'missing' ? 'This folder does not exist yet' : 'This folder is not a git repo yet'}
+        </p>
+        <p className={muted}>
+          Initialize creates the folder if needed, runs git init on branch {branch}, makes an empty first commit and adds the remote. Nothing is pushed.
+        </p>
+      </div>
+      <label className="block space-y-1">
+        <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Remote URL{suggestedRemote ? ' (from the PM project)' : ' (optional)'}</span>
+        <input
+          className={`${input} block w-full font-mono`}
+          value={remoteValue}
+          onChange={(e) => setRemote(e.target.value)}
+          placeholder="https://github.com/owner/repo.git"
+        />
+      </label>
+      <div className="flex justify-end">
+        <button type="button" className={primaryButton} onClick={() => init.mutate()} disabled={init.isPending}>
+          {init.isPending ? 'Initializing...' : 'Initialize git repo'}
+        </button>
+      </div>
       <ErrorText error={init.error} />
     </div>
   );
