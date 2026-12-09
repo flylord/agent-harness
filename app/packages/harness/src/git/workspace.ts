@@ -1,10 +1,11 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { appendFile, mkdir, readFile, realpath } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 
 const execFileAsync = promisify(execFile);
 
+const GIT_HARDENING = ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null'];
 const EXCLUDE_LINE = '.agent-worktrees/';
 const MAX_OUTPUT = 4000;
 
@@ -17,7 +18,7 @@ function cleanEnv(): NodeJS.ProcessEnv {
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, {
+  const { stdout } = await execFileAsync('git', [...GIT_HARDENING, ...args], {
     cwd,
     env: cleanEnv(),
     maxBuffer: 64 * 1024 * 1024,
@@ -140,18 +141,33 @@ function isProtectedPath(path: string): boolean {
   return parts[parts.length - 1] === '.mcp.json' || parts.includes('.claude');
 }
 
-export async function protectedChanges(path: string): Promise<string[]> {
+async function isNestedRepo(root: string, entry: string): Promise<boolean> {
+  if (!entry.endsWith('/')) return false;
+  return stat(join(root, entry, '.git')).then(() => true, () => false);
+}
+
+export async function protectedChanges(path: string, baseBranch: string): Promise<string[]> {
+  if (baseBranch.startsWith('-')) throw new Error(`neispravna bazna grana: ${baseBranch}`);
   await assertToplevel(path);
-  const out = await git(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored']);
-  const fields = out.split('\0');
   const found = new Set<string>();
-  for (let i = 0; i < fields.length; i++) {
-    const entry = fields[i] ?? '';
+  const status = (await git(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored'])).split('\0');
+  for (let i = 0; i < status.length; i++) {
+    const entry = status[i] ?? '';
     if (entry.length < 4) continue;
     const paths = [entry.slice(3)];
-    if (entry[0] === 'R' || entry[0] === 'C' || entry[1] === 'R' || entry[1] === 'C') paths.push(fields[++i] ?? '');
-    for (const p of paths) if (p && isProtectedPath(p)) found.add(p);
+    if (entry[0] === 'R' || entry[0] === 'C' || entry[1] === 'R' || entry[1] === 'C') paths.push(status[++i] ?? '');
+    for (const p of paths) {
+      if (p && (isProtectedPath(p) || (await isNestedRepo(path, p)))) found.add(p);
+    }
   }
+  for (const entry of (await git(path, ['ls-files', '-v', '-z'])).split('\0')) {
+    const flag = entry[0] ?? '';
+    const file = entry.slice(2);
+    if (file && flag !== 'H' && (flag === 'S' || (flag >= 'a' && flag <= 'z')) && isProtectedPath(file)) found.add(file);
+  }
+  const base = (await git(path, ['merge-base', '--end-of-options', baseBranch, 'HEAD'])).trim();
+  const committed = await git(path, ['diff', '--name-only', '-z', '--no-renames', `${base}..HEAD`]);
+  for (const file of committed.split('\0')) if (file && isProtectedPath(file)) found.add(file);
   return [...found];
 }
 

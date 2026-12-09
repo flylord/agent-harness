@@ -28,4 +28,5 @@ Lokalni Node/TypeScript servis koji uzima taskove iz project managera, pokreće 
 - Bez komentara u kodu osim kad je neophodan, jedna linija.
 - Ponovo korišćen worktree posle odblokiranja taska zadržava nekomitovane izmene prethodnog runa.
 - Claude agent ne sme da menja `.mcp.json` ni išta pod `.claude/` (hooks i MCP serveri se izvršavaju bez trust prompta): harness ne pokreće run nad worktree-om sa takvim izmenama i ne komituje ih, task se blokira dok Human ručno ne očisti worktree.
+- Zaštita pokriva samo worktree, ne `~/.claude` ni `.claude` glavnog repoa: izolacija od njih traži poseban OS nalog ili sandbox, a to Human odlučuje.
 - Podaci žive samo u `data/` i nisu u gitu.

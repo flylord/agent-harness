@@ -221,10 +221,10 @@ describe('safety', () => {
 
 describe('protectedChanges', () => {
   it('returns nothing for a clean tree and for unrelated changes', async () => {
-    expect(await protectedChanges(repo)).toEqual([]);
+    expect(await protectedChanges(repo, 'main')).toEqual([]);
     writeFileSync(join(repo, 'a.txt'), 'changed');
     writeFileSync(join(repo, 'claude.json'), '{}');
-    expect(await protectedChanges(repo)).toEqual([]);
+    expect(await protectedChanges(repo, 'main')).toEqual([]);
   });
 
   it('reports a tracked modified .claude/settings.json', async () => {
@@ -233,7 +233,7 @@ describe('protectedChanges', () => {
     git(repo, 'add', '-A');
     git(repo, 'commit', '-m', 'claude');
     writeFileSync(join(repo, '.claude', 'settings.json'), '{"hooks":{}}');
-    expect(await protectedChanges(repo)).toEqual(['.claude/settings.json']);
+    expect(await protectedChanges(repo, 'main')).toEqual(['.claude/settings.json']);
   });
 
   it('reports staged additions and tracked deletions', async () => {
@@ -244,13 +244,13 @@ describe('protectedChanges', () => {
     rmSync(join(repo, '.claude', 'old.json'));
     writeFileSync(join(repo, '.mcp.json'), '{}');
     git(repo, 'add', '.mcp.json');
-    expect((await protectedChanges(repo)).sort()).toEqual(['.claude/old.json', '.mcp.json']);
+    expect((await protectedChanges(repo, 'main')).sort()).toEqual(['.claude/old.json', '.mcp.json']);
   });
 
   it('reports an untracked nested .mcp.json', async () => {
     mkdirSync(join(repo, 'pkg'));
     writeFileSync(join(repo, 'pkg', '.mcp.json'), '{}');
-    expect(await protectedChanges(repo)).toEqual(['pkg/.mcp.json']);
+    expect(await protectedChanges(repo, 'main')).toEqual(['pkg/.mcp.json']);
   });
 
   it('reports an ignored .claude/settings.local.json', async () => {
@@ -259,7 +259,7 @@ describe('protectedChanges', () => {
     git(repo, 'commit', '-m', 'ignore');
     mkdirSync(join(repo, '.claude'));
     writeFileSync(join(repo, '.claude', 'settings.local.json'), '{}');
-    expect(await protectedChanges(repo)).toEqual(['.claude/settings.local.json']);
+    expect(await protectedChanges(repo, 'main')).toEqual(['.claude/settings.local.json']);
   });
 
   it('reports both sides of a rename into .claude', async () => {
@@ -268,25 +268,66 @@ describe('protectedChanges', () => {
     git(repo, 'commit', '-m', 'hook');
     mkdirSync(join(repo, '.claude'));
     git(repo, 'mv', 'hook.json', '.claude/hook.json');
-    expect(await protectedChanges(repo)).toEqual(['.claude/hook.json']);
+    expect(await protectedChanges(repo, 'main')).toEqual(['.claude/hook.json']);
   });
 
   it('handles paths with spaces', async () => {
     mkdirSync(join(repo, 'my pkg', '.claude'), { recursive: true });
     writeFileSync(join(repo, 'my pkg', '.claude', 'a b.json'), '{}');
     writeFileSync(join(repo, 'my pkg', 'other file.txt'), 'x');
-    expect(await protectedChanges(repo)).toEqual(['my pkg/.claude/a b.json']);
+    expect(await protectedChanges(repo, 'main')).toEqual(['my pkg/.claude/a b.json']);
   });
 
   it('works on a reused task worktree', async () => {
     const wt = await prepareWorktree(repo, 'main', 3);
     mkdirSync(join(wt.path, '.claude'));
     writeFileSync(join(wt.path, '.claude', 'settings.json'), '{}');
-    expect(await protectedChanges(wt.path)).toEqual(['.claude/settings.json']);
+    expect(await protectedChanges(wt.path, 'main')).toEqual(['.claude/settings.json']);
+  });
+
+  it('reports a protected file committed on the agent branch', async () => {
+    const wt = await prepareWorktree(repo, 'main', 4);
+    mkdirSync(join(wt.path, '.claude'));
+    writeFileSync(join(wt.path, '.claude', 'settings.json'), '{}');
+    git(wt.path, 'add', '-A');
+    git(wt.path, 'commit', '-m', 'sneaky');
+    expect(git(wt.path, 'status', '--porcelain').trim()).toBe('');
+    expect(await protectedChanges(wt.path, 'main')).toEqual(['.claude/settings.json']);
+  });
+
+  it('reports skip-worktree and assume-unchanged protected files', async () => {
+    mkdirSync(join(repo, '.claude'));
+    writeFileSync(join(repo, '.claude', 'settings.json'), '{}');
+    writeFileSync(join(repo, '.mcp.json'), '{}');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-m', 'claude');
+    git(repo, 'update-index', '--skip-worktree', '.claude/settings.json');
+    git(repo, 'update-index', '--assume-unchanged', '.mcp.json');
+    writeFileSync(join(repo, '.claude', 'settings.json'), '{"hooks":{}}');
+    expect(git(repo, 'status', '--porcelain').trim()).toBe('');
+    expect((await protectedChanges(repo, 'main')).sort()).toEqual(['.claude/settings.json', '.mcp.json']);
+  });
+
+  it('reports an untracked nested git repository', async () => {
+    mkdirSync(join(repo, 'nested'));
+    git(join(repo, 'nested'), 'init', '-b', 'main');
+    writeFileSync(join(repo, 'nested', 'x.txt'), 'x');
+    expect(await protectedChanges(repo, 'main')).toEqual(['nested/']);
   });
 
   it('rejects a path that is not a repo root', async () => {
     mkdirSync(join(repo, 'sub'));
-    await expect(protectedChanges(join(repo, 'sub'))).rejects.toThrow();
+    await expect(protectedChanges(join(repo, 'sub'), 'main')).rejects.toThrow();
+  });
+});
+
+describe('git hardening', () => {
+  it('commitAll does not run a pre-commit hook from the repo hooks dir', async () => {
+    const marker = join(repo, 'hook-ran');
+    const hook = join(repo, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+    writeFileSync(join(repo, 'a.txt'), 'changed');
+    await commitAll(repo, 'msg');
+    expect(existsSync(marker)).toBe(false);
   });
 });

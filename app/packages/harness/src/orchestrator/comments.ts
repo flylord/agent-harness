@@ -36,6 +36,10 @@ export function protectedAfterReason(paths: string[]): string {
   return `Agent je izmenio zaštićene fajlove Claude konfiguracije: ${paths.join(', ')}. Izmene nisu komitovane. Worktree treba ručno očistiti pre odblokiranja.`;
 }
 
+export function protectedCommittedReason(commitHash: string, paths: string[]): string {
+  return `Commit ${commitHash} sadrži zaštićene fajlove Claude konfiguracije: ${paths.join(', ')}. Task nije premešten u review. Commit treba ručno poništiti i worktree očistiti pre odblokiranja.`;
+}
+
 export function failureComment(run: Run, reason: string, checkOutput: string | null): string {
   return join([
     `Agent nije završio task. ${header(run)}`,

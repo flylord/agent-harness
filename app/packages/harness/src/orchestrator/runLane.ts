@@ -9,7 +9,7 @@ import { buildPrompt, SYSTEM_APPEND } from '../runner/prompt.js';
 import type { runClaude } from '../runner/spawnClaude.js';
 import type { Outcome } from '../runner/parseClaude.js';
 import type { commitAll, hasChanges, prepareWorktree, protectedChanges, runCheck } from '../git/workspace.js';
-import { failureComment, limitComment, protectedAfterReason, protectedBeforeReason, shutdownComment, successComment } from './comments.js';
+import { failureComment, limitComment, protectedAfterReason, protectedBeforeReason, protectedCommittedReason, shutdownComment, successComment } from './comments.js';
 
 export const RUN_TIMEOUT_MS = 2_700_000;
 export const CHECK_TIMEOUT_MS = 600_000;
@@ -111,7 +111,7 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
   try {
     emit(run.id, 'harness', `task premešten u listu ${project.inProgressListName}`);
     emit(run.id, 'harness', `worktree spreman: ${worktree.path}`);
-    const preExisting = await git.protectedChanges(worktree.path);
+    const preExisting = await git.protectedChanges(worktree.path, project.baseBranch);
     if (preExisting.length > 0) {
       verdict = { kind: 'failure', status: 'failed', reason: protectedBeforeReason(preExisting), checkOutput: null };
     } else {
@@ -205,7 +205,7 @@ async function judge(
   }
   if (outcome.status === 'failed') return { kind: 'failure', status: 'failed', reason: outcome.error ?? 'agent nije uspeo', checkOutput: null };
 
-  const protectedPaths = await deps.git.protectedChanges(path);
+  const protectedPaths = await deps.git.protectedChanges(path, project.baseBranch);
   if (protectedPaths.length > 0) {
     return { kind: 'failure', status: 'failed', reason: protectedAfterReason(protectedPaths), checkOutput: null };
   }
@@ -215,7 +215,15 @@ async function judge(
   const check = await deps.git.runCheck(path, project.checkCommand, CHECK_TIMEOUT_MS);
   note(`provera ${check.ok ? 'prošla' : 'pala'}`);
   if (!check.ok) return { kind: 'failure', status: 'failed', reason: 'provera projekta nije prošla', checkOutput: check.output };
+  const beforeCommit = await deps.git.protectedChanges(path, project.baseBranch);
+  if (beforeCommit.length > 0) {
+    return { kind: 'failure', status: 'failed', reason: protectedAfterReason(beforeCommit), checkOutput: check.output };
+  }
   const commitHash = await deps.git.commitAll(path, `agent: ${task.name} (#${task.id})`);
   note(`commit ${commitHash}`);
+  const committed = await deps.git.protectedChanges(path, project.baseBranch);
+  if (committed.length > 0) {
+    return { kind: 'failure', status: 'failed', reason: protectedCommittedReason(commitHash, committed), checkOutput: check.output };
+  }
   return { kind: 'success', commitHash, checkOutput: check.output };
 }

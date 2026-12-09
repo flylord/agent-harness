@@ -41,7 +41,7 @@ let store: Store;
 let pm: FakePmClient;
 let events: RunEvent[];
 let gitCalls: string[];
-let gitState: { changes: boolean; check: { ok: boolean; output: string }; protectedBefore: string[]; protectedAfter: string[]; prepareError?: Error; commitError?: Error };
+let gitState: { changes: boolean; check: { ok: boolean; output: string }; protectedResults: string[][]; prepareError?: Error; commitError?: Error };
 let claudeResult: Outcome | Error;
 let claudeOptions: RunClaudeOptions | null;
 
@@ -63,9 +63,9 @@ function deps(): Deps {
         return { path: `${repo}/.agent-worktrees/task-${id}`, branch: `agent/task-${id}` };
       },
       protectedChanges: async () => {
-        const first = !gitCalls.includes('protected');
+        const n = gitCalls.filter((c) => c === 'protected').length;
         gitCalls.push('protected');
-        return first ? gitState.protectedBefore : gitState.protectedAfter;
+        return gitState.protectedResults[n] ?? [];
       },
       hasChanges: async () => {
         gitCalls.push('hasChanges');
@@ -101,7 +101,7 @@ beforeEach(() => {
   pm.tasks.set(7, { ...task });
   events = [];
   gitCalls = [];
-  gitState = { changes: true, check: { ok: true, output: 'svi testovi prolaze' }, protectedBefore: [], protectedAfter: [] };
+  gitState = { changes: true, check: { ok: true, output: 'svi testovi prolaze' }, protectedResults: [] };
   claudeResult = outcome();
   claudeOptions = null;
 });
@@ -137,7 +137,7 @@ describe('runLaneOnce', () => {
     expect(c).toContain('abc123');
     expect(c).toContain('Izveštaj: urađeno.');
     expect(c).not.toMatch(/[–—]| - /);
-    expect(gitCalls).toEqual(['prepare /repo main 7', 'protected', 'protected', 'hasChanges', 'check pnpm test 600000', 'commit agent: Dodaj dugme (#7)']);
+    expect(gitCalls).toEqual(['prepare /repo main 7', 'protected', 'protected', 'hasChanges', 'check pnpm test 600000', 'protected', 'commit agent: Dodaj dugme (#7)', 'protected']);
     expect(store.blockedTaskIds().size).toBe(0);
     expect(claudeOptions?.timeoutMs).toBe(2_700_000);
     expect(claudeOptions?.cwd).toBe('/repo/.agent-worktrees/task-7');
@@ -178,7 +178,7 @@ describe('runLaneOnce', () => {
   });
 
   it('protected changes before the run: claude is not spawned, task is blocked with a comment', async () => {
-    gitState.protectedBefore = ['.claude/settings.json', 'pkg/.mcp.json'];
+    gitState.protectedResults = [['.claude/settings.json', 'pkg/.mcp.json']];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(claudeOptions).toBeNull();
     expect(run?.status).toBe('failed');
@@ -197,7 +197,7 @@ describe('runLaneOnce', () => {
   });
 
   it('protected changes after a successful run: never commits, blocks, takes precedence', async () => {
-    gitState.protectedAfter = ['.claude/settings.local.json'];
+    gitState.protectedResults = [[], ['.claude/settings.local.json']];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(claudeOptions).not.toBeNull();
     expect(run?.status).toBe('failed');
@@ -212,6 +212,43 @@ describe('runLaneOnce', () => {
     expect(comments()[0]).not.toContain('Human');
     expect(comments()[0]).not.toMatch(/[\u2013\u2014]| - /);
     expect(store.blockedTaskIds()).toEqual(new Set([7]));
+  });
+
+  it('protected files created by the check: never commits', async () => {
+    gitState.protectedResults = [[], [], ['.claude/settings.json']];
+    const run = await runLaneOnce(deps(), lane, new Set());
+    expect(run?.status).toBe('failed');
+    expect(run?.error).toContain('.claude/settings.json');
+    expect(gitCalls.some((c) => c.startsWith('commit'))).toBe(false);
+    expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
+    expect(comments()[0]).toContain('.claude/settings.json');
+    expect(store.blockedTaskIds()).toEqual(new Set([7]));
+  });
+
+  it('protected files found in the new commit: failed, blocked, not moved to review', async () => {
+    gitState.protectedResults = [[], [], [], ['.mcp.json']];
+    const run = await runLaneOnce(deps(), lane, new Set());
+    expect(run?.status).toBe('failed');
+    expect(run?.error).toContain('abc123');
+    expect(run?.error).toContain('.mcp.json');
+    expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
+    expect(comments()).toHaveLength(1);
+    expect(comments()[0]).toContain('.mcp.json');
+    expect(comments()[0]).toContain('nije premešten u review');
+    expect(comments()[0]).not.toMatch(/[\u2013\u2014]| - /);
+    expect(store.blockedTaskIds()).toEqual(new Set([7]));
+  });
+
+  it('passes the base branch to the guard', async () => {
+    const seen: string[] = [];
+    const d = deps();
+    const orig = d.git.protectedChanges;
+    d.git.protectedChanges = async (p, b) => {
+      seen.push(b);
+      return orig(p, b);
+    };
+    await runLaneOnce(d, lane, new Set());
+    expect(new Set(seen)).toEqual(new Set(['main']));
   });
 
   it('failed: moves back, comments, blocks', async () => {
