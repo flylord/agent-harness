@@ -316,3 +316,69 @@ export async function initRepo(path: string, baseBranch: string, remoteUrl: stri
     throw gitError(err);
   }
 }
+
+export function taskBranchName(taskId: number, taskName: string): string {
+  const slug = taskName
+    .replace(/[đĐ]/g, 'dj')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 40)
+    .replace(/^-+|-+$/g, '');
+  return slug === '' ? `agent/task-${taskId}` : `agent/task-${taskId}-${slug}`;
+}
+
+export async function startTaskBranch(path: string, baseBranch: string, branch: string): Promise<void> {
+  await assertToplevel(path);
+  try {
+    if ((await gitOrNull(path, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])) !== null) {
+      await git(path, ['switch', branch]);
+    } else {
+      await git(path, ['switch', '-c', branch, baseBranch]);
+    }
+  } catch (err) {
+    throw gitError(err);
+  }
+}
+
+export async function switchBranch(path: string, branch: string): Promise<void> {
+  await assertToplevel(path);
+  try {
+    await git(path, ['switch', branch]);
+  } catch (err) {
+    throw gitError(err);
+  }
+}
+
+export async function commitIfChanged(path: string, message: string): Promise<string | null> {
+  return (await hasChanges(path)) ? commitAll(path, message) : null;
+}
+
+export async function pushBranch(path: string, branch: string): Promise<void> {
+  await assertToplevel(path);
+  try {
+    await git(path, ['push', '-u', 'origin', `refs/heads/${branch}:refs/heads/${branch}`]);
+  } catch (err) {
+    throw gitError(err);
+  }
+}
+
+async function gh(cwd: string, args: string[]): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync('gh', args, { cwd, env: cleanEnv(), maxBuffer: 16 * 1024 * 1024 });
+    return stdout.trim();
+  } catch (err) {
+    throw gitError(err);
+  }
+}
+
+export async function openPullRequest(path: string, baseBranch: string, branch: string, title: string, body: string): Promise<string> {
+  await assertToplevel(path);
+  const existing = await gh(path, ['pr', 'list', '--head', branch, '--state', 'open', '--json', 'url', '--jq', '.[0].url // ""']);
+  if (existing !== '') {
+    return existing;
+  }
+  const out = await gh(path, ['pr', 'create', '--base', baseBranch, '--head', branch, '--title', title, '--body', body]);
+  return out.split('\n').at(-1) ?? out;
+}

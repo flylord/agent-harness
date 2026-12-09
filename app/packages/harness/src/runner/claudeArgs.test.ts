@@ -25,9 +25,15 @@ describe('buildClaudeArgs', () => {
     expect(tools('review', '--disallowedTools')).toContain('Edit');
   });
 
-  it('every phase denies commit, push and ssh', () => {
+  it('every phase denies push, branch changes and ssh', () => {
     for (const phase of ['plan', 'implement', 'review'] as const) {
-      expect(tools(phase, '--disallowedTools')).toEqual(expect.arrayContaining(['Bash(git commit:*)', 'Bash(git push:*)', 'Bash(ssh:*)']));
+      expect(tools(phase, '--disallowedTools')).toEqual(expect.arrayContaining(['Bash(git push:*)', 'Bash(git switch:*)', 'Bash(ssh:*)']));
     }
+  });
+
+  it('only development may commit', () => {
+    expect(tools('implement', '--disallowedTools')).not.toContain('Bash(git commit:*)');
+    expect(tools('plan', '--disallowedTools')).toContain('Bash(git commit:*)');
+    expect(tools('review', '--disallowedTools')).toContain('Bash(git commit:*)');
   });
 });

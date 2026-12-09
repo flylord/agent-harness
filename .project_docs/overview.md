@@ -2,7 +2,7 @@
 
 ## Svrha
 
-Harness automatski radi taskove iz project managera (PM) uz pomoć Claude Code CLI, bez nadzora. Human piše taskove u PM, harness za svaki task prvo planira (nejasan task blokira pitanjima), pa implementira u root-u projekta, pušta review skillom `attack-review` i ostavlja commit na grani koja je tamo checkout-ovana, a task premešta u listu za pregled.
+Harness automatski radi taskove iz project managera (PM) uz pomoć Claude Code CLI, bez nadzora. Human piše taskove u PM, harness za svaki task prvo planira (nejasan task blokira pitanjima), pa na posebnoj grani taska u root-u projekta radi do tri ciklusa razvoja i reviewa skillom `attack-review` (svaki razvoj se commituje, svaki sledeći ispravlja nalaze prethodnog reviewa), pa pushuje granu, otvara pull request i task premešta u listu za pregled.
 
 ## Pojmovi
 
@@ -22,6 +22,6 @@ Harness automatski radi taskove iz project managera (PM) uz pomoć Claude Code C
 
 ## Granice
 
-- Nema merge-a, push-a ni pull requesta.
+- Harness pushuje samo granu taska i otvara pull request; merge radi Human.
 - Nema autentifikacije: server sluša samo na `127.0.0.1` i proverava `Host` i `Origin`.
 - Jedan korisnik, jedna mašina, jedan proces.

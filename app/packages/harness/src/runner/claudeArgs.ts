@@ -4,7 +4,8 @@ import type { Effort, Model, RunPhase } from '@harness/shared';
 
 const PM_TOOLS = ['mcp__pm__get_task', 'mcp__pm__list_comments', 'mcp__pm__read_project_document', 'mcp__pm__list_project_documents', 'mcp__pm__search_project_knowledge'];
 const READ_TOOLS = ['Bash', 'Read', 'Glob', 'Grep', 'Skill'];
-const DENIED_COMMANDS = ['Bash(git commit:*)', 'Bash(git push:*)', 'Bash(ssh:*)', 'Bash(scp:*)', 'Bash(rsync:*)'];
+const DENIED_COMMANDS = ['Bash(git push:*)', 'Bash(git switch:*)', 'Bash(git branch:*)', 'Bash(git rebase:*)', 'Bash(git reset:*)', 'Bash(ssh:*)', 'Bash(scp:*)', 'Bash(rsync:*)'];
+const NO_COMMIT = 'Bash(git commit:*)';
 
 const ALLOWED_TOOLS: Record<RunPhase, string[]> = {
   plan: [...READ_TOOLS, ...PM_TOOLS],
@@ -13,9 +14,9 @@ const ALLOWED_TOOLS: Record<RunPhase, string[]> = {
 };
 
 const DISALLOWED_TOOLS: Record<RunPhase, string[]> = {
-  plan: [...DENIED_COMMANDS, 'Edit', 'Write', 'NotebookEdit'],
+  plan: [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'Write', 'NotebookEdit'],
   implement: DENIED_COMMANDS,
-  review: [...DENIED_COMMANDS, 'Edit', 'NotebookEdit'],
+  review: [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'NotebookEdit'],
 };
 
 export function buildClaudeArgs(o: {

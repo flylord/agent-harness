@@ -2,11 +2,11 @@
 
 ## Odgovornost
 
-Čita stanje root-a projekta, pokreće proveru projekta, komituje, dopisuje `.gitignore` i traži izmene zaštićene Claude konfiguracije. Agent radi direktno u root-u projekta (`repoPath`), na grani koja je tamo checkout-ovana. Worktree se ne pravi.
+Čita stanje root-a projekta, pravi i menja granu taska, pokreće proveru projekta, komituje, pushuje granu, otvara pull request, dopisuje `.gitignore` i traži izmene zaštićene Claude konfiguracije. Agent radi direktno u root-u projekta (`repoPath`), na grani taska. Worktree se ne pravi.
 
 ## Ključni fajl
 
-`app/packages/harness/src/git/workspace.ts`: `currentBranch`, `headCommit`, `hasChanges`, `ensureGitignoreLine`, `protectedSnapshot`, `protectedChanges`, `runCheck`, `commitAll`.
+`app/packages/harness/src/git/workspace.ts`: `currentBranch`, `headCommit`, `hasChanges`, `ensureGitignoreLine`, `protectedSnapshot`, `protectedChanges`, `runCheck`, `commitAll`, `commitIfChanged`, `taskBranchName`, `startTaskBranch`, `switchBranch`, `pushBranch`, `openPullRequest`.
 
 Sve funkcije traže da putanja bude koren repoa (`assertToplevel`) i pokreću git bez `GIT_*` promenljivih, sa `core.hooksPath=/dev/null` i praznim `core.fsmonitor`.
 
@@ -39,3 +39,19 @@ Opisano u [../security.md](../security.md#zaštita-claude-konfiguracije).
 ## Testovi
 
 `git/workspace.test.ts` radi na pravim privremenim git repoima.
+
+## `taskBranchName(taskId, taskName)`
+
+`agent/task-<id>-<slug>`: slug je naziv taska bez dijakritike (`đ` postaje `dj`), malim slovima, sve ostalo osim slova i cifara postaje `-`, najviše 40 znakova. Prazan slug daje `agent/task-<id>`.
+
+## `startTaskBranch(path, baseBranch, branch)` i `switchBranch(path, branch)`
+
+Postojeća grana: `git switch <grana>`. Nova: `git switch -c <grana> <bazna grana>`. `switchBranch` vraća root na baznu granu na kraju runa.
+
+## `commitIfChanged(path, message)`
+
+`commitAll` samo kad `hasChanges` vidi izmene van zaštićenih putanja, inače `null`.
+
+## `pushBranch(path, branch)` i `openPullRequest(path, baseBranch, branch, title, body)`
+
+`git push -u origin refs/heads/<grana>:refs/heads/<grana>`. Bazna grana se nikad ne pushuje. `openPullRequest` preko `gh` vraća URL otvorenog PR-a te grane ako postoji, inače radi `gh pr create --base --head --title --body`. `gh` mora biti na `PATH`-u servisa i prijavljen (`gh auth status`).

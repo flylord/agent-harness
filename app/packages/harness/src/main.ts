@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { RunEvent } from '@harness/shared';
 import { loadConfig } from './config.js';
 import { openStore } from './db/store.js';
-import { commitAll, currentBranch, ensureGitignoreLine, hasChanges, protectedChanges, protectedSnapshot, runCheck } from './git/workspace.js';
+import { commitIfChanged, currentBranch, ensureGitignoreLine, hasChanges, headCommit, openPullRequest, protectedChanges, protectedSnapshot, pushBranch, runCheck, startTaskBranch, switchBranch } from './git/workspace.js';
 import { Scheduler, recoverLostRuns } from './orchestrator/scheduler.js';
 import type { Deps } from './orchestrator/runLane.js';
 import { createMcpPmClient } from './pm/mcpClient.js';
@@ -43,7 +43,7 @@ async function main(): Promise<void> {
     store,
     pm,
     runClaude,
-    git: { currentBranch, hasChanges, protectedSnapshot, protectedChanges, runCheck, commitAll, ensureGitignoreLine },
+    git: { currentBranch, hasChanges, protectedSnapshot, protectedChanges, runCheck, commitIfChanged, ensureGitignoreLine, headCommit, startTaskBranch, switchBranch, pushBranch, openPullRequest },
     config,
     now: () => new Date(),
     onEvent: (e: RunEvent) => events.emit('run-event', e),

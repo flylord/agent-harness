@@ -15,9 +15,10 @@ Ovo je opis mera koje postoje u kodu, ne rezultat bezbednosne provere.
   - planiranje: `Bash`, `Read`, `Glob`, `Grep`, `Skill` i pet PM alata za čitanje; `Edit`, `Write` i `NotebookEdit` su zabranjeni
   - implementacija: isto plus `Edit` i `Write`
   - review: isto kao planiranje plus `Write` (za izveštaj) i `Agent` (revieweri skilla `attack-review`); `Edit` i `NotebookEdit` su zabranjeni
-- Zabranjeno u svim fazama: `git commit`, `git push`, `ssh`, `scp`, `rsync` kroz `Bash(...)` pravila.
+- Zabranjeno u svim fazama: `git push`, `git switch`, `git branch`, `git rebase`, `git reset`, `ssh`, `scp`, `rsync` kroz `Bash(...)` pravila. `git commit` je zabranjen u planiranju i reviewu, a dozvoljen u razvoju.
+- Push i pull request radi samo harness, i to samo za granu taska (`agent/task-...`), nikad za baznu granu.
 - `--strict-mcp-config`: agent vidi samo `pm` server iz harness konfiguracije.
-- System prompt traži rad samo u radnom direktorijumu i zabranjuje commit, push i SSH. To je uputstvo, ne tehnička izolacija.
+- System prompt traži rad samo u radnom direktorijumu i zabranjuje push, rad sa granama i SSH. To je uputstvo, ne tehnička izolacija. Harness posle razvoja proverava da je root i dalje na grani taska.
 - `ANTHROPIC_API_KEY` i `ANTHROPIC_AUTH_TOKEN` se ne prosleđuju detetu.
 - Proces se pokreće u zasebnoj grupi; na timeout ili otkazivanje grupa dobija `SIGTERM`, posle 5 s `SIGKILL`.
 

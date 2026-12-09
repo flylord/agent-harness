@@ -39,7 +39,7 @@ Lokalni servis na katastrofi koji izvršava razvojne taskove iz produkcijskog pr
 - Neuspeh: exit različit od 0 ili `result.is_error`; `result` se traži po tipu.
 - `rateLimit.resetsAt` je Unix vreme u sekundama (živi test 2026-12-08).
 - Zaustavljanje: proces u sopstvenoj grupi, SIGTERM pa SIGKILL posle 5 s.
-- Agent ne commituje i ne pushuje; nikad SSH.
+- Agent ne commituje i ne pushuje; nikad SSH. (Zamenjeno specom `2026-12-09-branch-review-cycles-design.md`.)
 - Prompt nosi pravila za rad bez nadzora: ne staje se ranije, niko ne odgovara na pitanja, bira se najrazumnije tumačenje i navode se pretpostavke.
 
 ## Rad

@@ -21,7 +21,7 @@
 - Server sluša samo na `127.0.0.1`, port iz configa (podrazumevano 4780).
 - Podaci samo u `data/` (gitignored). Bez Dockera.
 - Bez komentara u kodu osim kad je neophodan, jedna linija. Bez crtica kao interpunkcije u bilo kom tekstu.
-- Agent nikad ne commituje, ne pushuje i ne koristi SSH; harness nikad ne pushuje.
+- Agent nikad ne commituje, ne pushuje i ne koristi SSH; harness nikad ne pushuje. (Zamenjeno specom `2026-12-09-branch-review-cycles-design.md`: agent commituje na grani taska, harness pushuje tu granu i otvara PR.)
 
 ## Review Focus
 

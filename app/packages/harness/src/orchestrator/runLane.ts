@@ -5,16 +5,17 @@ import type { PmClient, PmTaskList } from '../pm/client.js';
 import type { HarnessConfig } from '../config.js';
 import { pickTask } from '../scheduler/pickTask.js';
 import { buildClaudeArgs, writeMcpConfig } from '../runner/claudeArgs.js';
-import { buildPrompt, buildReviewPrompt, IMPLEMENT_SYSTEM_APPEND, parsePlan, parseQuestions, parseReview, PLAN_SYSTEM_APPEND, REVIEW_SYSTEM_APPEND, type WorkContext } from '../runner/prompt.js';
+import { buildFixPrompt, buildPrompt, buildReviewPrompt, IMPLEMENT_SYSTEM_APPEND, parsePlan, parseQuestions, parseReview, PLAN_SYSTEM_APPEND, REVIEW_SYSTEM_APPEND, type PreviousReview, type ReviewResult, type WorkContext } from '../runner/prompt.js';
 import type { runClaude } from '../runner/spawnClaude.js';
 import type { Outcome } from '../runner/parseClaude.js';
-import type { commitAll, currentBranch, ensureGitignoreLine, hasChanges, protectedChanges, protectedSnapshot, runCheck, ProtectedSnapshot } from '../git/workspace.js';
-import { failureComment, limitComment, planComment, questionsComment, protectedAfterReason, protectedCommittedReason, shutdownComment, successComment } from './comments.js';
+import { taskBranchName, type commitIfChanged, type currentBranch, type ensureGitignoreLine, type hasChanges, type headCommit, type openPullRequest, type protectedChanges, type protectedSnapshot, type pushBranch, type runCheck, type startTaskBranch, type switchBranch, type ProtectedSnapshot } from '../git/workspace.js';
+import { failureComment, limitComment, planComment, pullRequestBody, questionsComment, protectedAfterReason, shutdownComment, successComment, type Publication } from './comments.js';
 
 export const RUN_TIMEOUT_MS = 2_700_000;
 export const CHECK_TIMEOUT_MS = 600_000;
 const LIMIT_FALLBACK_S = 3600;
 export const REVIEWS_DIR = 'docs/reviews/';
+export const MAX_CYCLES = 3;
 
 export interface Deps {
   store: Store;
@@ -26,8 +27,13 @@ export interface Deps {
     protectedSnapshot: typeof protectedSnapshot;
     protectedChanges: typeof protectedChanges;
     runCheck: typeof runCheck;
-    commitAll: typeof commitAll;
+    commitIfChanged: typeof commitIfChanged;
     ensureGitignoreLine: typeof ensureGitignoreLine;
+    headCommit: typeof headCommit;
+    startTaskBranch: typeof startTaskBranch;
+    switchBranch: typeof switchBranch;
+    pushBranch: typeof pushBranch;
+    openPullRequest: typeof openPullRequest;
   };
   config: HarnessConfig;
   now: () => Date;
@@ -51,7 +57,7 @@ export function resolveStatusLists(lists: PmTaskList[], project: Project): { inP
 }
 
 type Verdict =
-  | { kind: 'success'; commitHash: string; checkOutput: string; review: ReviewSummary }
+  | { kind: 'success'; commitHash: string; checkOutput: string; review: ReviewSummary; publication: Publication }
   | { kind: 'failure'; status: RunStatus; reason: string; checkOutput: string | null }
   | { kind: 'questions'; questions: string }
   | { kind: 'limited'; resetsAt: number }
@@ -61,6 +67,7 @@ interface ReviewSummary {
   verdict: string;
   shouldImprove: string | null;
   reportPath: string;
+  cycles: number;
 }
 
 interface PhaseResult {
@@ -127,17 +134,50 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       worktreePath: root,
     });
 
-  let ctx: WorkContext;
+  const taskBranch = taskBranchName(task.id, task.name);
+  let ctx: WorkContext = { root, branch: taskBranch };
   let snapshot: ProtectedSnapshot;
   let dirty: boolean;
   try {
-    ctx = { root, branch: await git.currentBranch(root) };
+    await git.currentBranch(root);
     dirty = await git.hasChanges(root);
-    snapshot = await git.protectedSnapshot(root);
   } catch (err) {
     const run = newRun('plan', '');
     return finalize(deps, run, task, lane, lists, blockedList, failure(`could not read the project root: ${message(err)}`), null, '', pmWrite, pmErrors);
   }
+
+  const planRun = newRun('plan', taskBranch);
+  emit(planRun.id, 'harness', `task moved to list ${project.inProgressListName}`);
+  if (dirty) {
+    return finalize(deps, planRun, task, lane, lists, blockedList, failure(dirtyRootReason(root)), null, '', pmWrite, pmErrors);
+  }
+  try {
+    await git.startTaskBranch(root, project.baseBranch, taskBranch);
+    snapshot = await git.protectedSnapshot(root);
+    if (await git.ensureGitignoreLine(root, REVIEWS_DIR)) {
+      emit(planRun.id, 'harness', `added ${REVIEWS_DIR} to .gitignore`);
+    }
+  } catch (err) {
+    return finalize(deps, planRun, task, lane, lists, blockedList, failure(`could not start branch ${taskBranch} from ${project.baseBranch}: ${message(err)}`), null, '', pmWrite, pmErrors);
+  }
+  emit(planRun.id, 'harness', `working in ${root} on branch ${taskBranch} from ${project.baseBranch}`);
+
+  const backToBase = async (runId: number): Promise<void> => {
+    try {
+      if (await git.hasChanges(root)) {
+        emit(runId, 'harness', `the root has uncommitted changes, it stays on branch ${taskBranch}`);
+        return;
+      }
+      await git.switchBranch(root, project.baseBranch);
+      emit(runId, 'harness', `switched the root back to ${project.baseBranch}`);
+    } catch (err) {
+      emit(runId, 'harness', `could not switch the root back to ${project.baseBranch}: ${message(err)}`);
+    }
+  };
+  const end = async (run: Run, verdict: Verdict, outcome: Outcome | null, report: string): Promise<Run | null> => {
+    await backToBase(run.id);
+    return finalize(deps, run, task, lane, lists, blockedList, verdict, outcome, report, pmWrite, pmErrors);
+  };
 
   const runPhase = async (run: Run, prompt: string, systemAppend: string): Promise<PhaseResult> => {
     let report = '';
@@ -158,12 +198,6 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     return { outcome, report };
   };
 
-  const planRun = newRun('plan', ctx.branch);
-  emit(planRun.id, 'harness', `task moved to list ${project.inProgressListName}`);
-  emit(planRun.id, 'harness', `working in ${root} on branch ${ctx.branch}`);
-  if (dirty) {
-    return finalize(deps, planRun, task, lane, lists, blockedList, failure(dirtyRootReason(root)), null, '', pmWrite, pmErrors);
-  }
   let plan: string;
   {
     let verdict: Verdict | null = null;
@@ -176,48 +210,101 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     }
     const parsed = verdict === null ? parsePlan(result.report) : null;
     if (verdict !== null || parsed === null) {
-      return finalize(deps, planRun, task, lane, lists, blockedList, verdict ?? failure('the planning run returned neither questions nor a plan'), result.outcome, result.report, pmWrite, pmErrors);
+      return end(planRun, verdict ?? failure('the planning run returned neither questions nor a plan'), result.outcome, result.report);
     }
     plan = parsed;
     await pmWrite(planRun.id, 'comment', () => pm.addComment(task.id, planComment(planRun, plan)));
     store.finishRun(planRun.id, 'succeeded', null, result.outcome.costUsd);
   }
 
-  const implementRun = newRun('implement', ctx.branch);
-  let implementReport = '';
+  let previous: PreviousReview | null = null;
+  let devReport = '';
   let checkOutput = '';
-  {
-    let verdict: Verdict | null = null;
-    let result: PhaseResult = { outcome: emptyOutcome(), report: '' };
-    try {
-      result = await runPhase(implementRun, buildPrompt(task, taskComments, project, ctx, plan), IMPLEMENT_SYSTEM_APPEND);
-      const judged = await afterImplement(deps, project, root, snapshot, implementRun.id, result, (t) => emit(implementRun.id, 'harness', t));
-      verdict = judged.verdict;
-      checkOutput = judged.checkOutput;
-    } catch (err) {
-      verdict = failure(message(err));
+  for (let cycle = 1; cycle <= MAX_CYCLES; cycle++) {
+    const devRun = newRun('implement', taskBranch);
+    emit(devRun.id, 'harness', `cycle ${cycle} of ${MAX_CYCLES}: development`);
+    {
+      let verdict: Verdict | null = null;
+      let result: PhaseResult = { outcome: emptyOutcome(), report: '' };
+      try {
+        const startHead = await git.headCommit(root);
+        const prompt = previous === null ? buildPrompt(task, taskComments, project, ctx, plan) : buildFixPrompt(task, taskComments, project, ctx, plan, previous);
+        result = await runPhase(devRun, prompt, IMPLEMENT_SYSTEM_APPEND);
+        const judged = await afterDevelop(deps, project, task, root, taskBranch, snapshot, devRun.id, result, cycle, startHead, (t) => emit(devRun.id, 'harness', t));
+        verdict = judged.verdict;
+        checkOutput = judged.checkOutput;
+      } catch (err) {
+        verdict = failure(message(err), checkOutput || null);
+      }
+      if (verdict !== null) {
+        return end(devRun, verdict, result.outcome, result.report);
+      }
+      devReport = result.report;
+      store.finishRun(devRun.id, 'succeeded', null, result.outcome.costUsd);
     }
-    if (verdict !== null) {
-      return finalize(deps, implementRun, task, lane, lists, blockedList, verdict, result.outcome, result.report, pmWrite, pmErrors);
-    }
-    implementReport = result.report;
-    store.finishRun(implementRun.id, 'succeeded', null, result.outcome.costUsd);
-  }
 
-  const reviewRun = newRun('review', ctx.branch);
-  const reportPath = `${REVIEWS_DIR}task-${task.id}-run-${reviewRun.id}.md`;
-  let verdict: Verdict;
-  let result: PhaseResult = { outcome: emptyOutcome(), report: '' };
-  try {
-    if (await git.ensureGitignoreLine(root, REVIEWS_DIR)) {
-      emit(reviewRun.id, 'harness', `added ${REVIEWS_DIR} to .gitignore`);
+    const reviewRun = newRun('review', taskBranch);
+    emit(reviewRun.id, 'harness', `cycle ${cycle} of ${MAX_CYCLES}: review`);
+    const reportPath = `${REVIEWS_DIR}task-${task.id}-cycle-${cycle}-run-${reviewRun.id}.md`;
+    let result: PhaseResult = { outcome: emptyOutcome(), report: '' };
+    let review: ReviewResult;
+    try {
+      result = await runPhase(reviewRun, buildReviewPrompt(task, project, plan, reportPath, ctx, project.baseBranch, cycle), REVIEW_SYSTEM_APPEND);
+      const judged = await afterReview(deps, root, snapshot, reviewRun.id, result, reportPath, checkOutput, (t) => emit(reviewRun.id, 'harness', t));
+      if (judged.kind === 'verdict') {
+        return end(reviewRun, judged.verdict, result.outcome, devReport);
+      }
+      review = judged.review;
+    } catch (err) {
+      return end(reviewRun, failure(message(err), checkOutput), result.outcome, devReport);
     }
-    result = await runPhase(reviewRun, buildReviewPrompt(task, project, plan, reportPath), REVIEW_SYSTEM_APPEND);
-    verdict = await afterReview(deps, task, root, snapshot, reviewRun.id, result, reportPath, checkOutput, (t) => emit(reviewRun.id, 'harness', t));
-  } catch (err) {
-    verdict = failure(message(err), checkOutput);
+    const verdictText = review.verdict!;
+    previous = { cycle, verdict: verdictText, reportPath, mustFix: review.mustFix, shouldImprove: review.shouldImprove };
+    if (verdictText !== 'READY' && cycle < MAX_CYCLES) {
+      store.finishRun(reviewRun.id, 'succeeded', null, result.outcome.costUsd);
+      continue;
+    }
+    if (verdictText === 'NOT READY') {
+      return end(
+        reviewRun,
+        failure(`the review found the work NOT READY after ${MAX_CYCLES} development and review cycles. The work is committed on branch ${taskBranch}, no pull request was created. Report: ${reportPath}\nMust fix:\n${review.mustFix ?? 'not listed'}`, checkOutput),
+        result.outcome,
+        devReport,
+      );
+    }
+    let verdict: Verdict;
+    try {
+      const commitHash = await git.headCommit(root);
+      const publication = await publish(deps, project, task, root, taskBranch, devReport, { verdict: verdictText, mustFix: review.mustFix, shouldImprove: review.shouldImprove, cycles: cycle }, (t) => emit(reviewRun.id, 'harness', t));
+      verdict = { kind: 'success', commitHash, checkOutput, publication, review: { verdict: verdictText, shouldImprove: review.shouldImprove, reportPath, cycles: cycle } };
+    } catch (err) {
+      verdict = failure(message(err), checkOutput);
+    }
+    return end(reviewRun, verdict, result.outcome, devReport);
   }
-  return finalize(deps, reviewRun, task, lane, lists, blockedList, verdict, result.outcome, implementReport, pmWrite, pmErrors);
+  throw new Error('unreachable');
+}
+
+async function publish(
+  deps: Deps,
+  project: Project,
+  task: { id: number; name: string },
+  root: string,
+  branch: string,
+  devReport: string,
+  review: { verdict: string; mustFix: string | null; shouldImprove: string | null; cycles: number },
+  note: (text: string) => void,
+): Promise<Publication> {
+  try {
+    await deps.git.pushBranch(root, branch);
+    note(`pushed ${branch}`);
+    const prUrl = await deps.git.openPullRequest(root, project.baseBranch, branch, task.name, pullRequestBody(task.id, devReport, review));
+    note(`pull request ${prUrl}`);
+    return { prUrl, prError: null };
+  } catch (err) {
+    note(`pull request failed: ${message(err)}`);
+    return { prUrl: null, prError: message(err) };
+  }
 }
 
 function emptyOutcome(): Outcome {
@@ -256,7 +343,7 @@ async function finalize(
       status = 'succeeded';
       await pmWrite(run.id, 'moving to review', () => pm.moveTask(task.id, lists.inReview));
       await pmWrite(run.id, 'comment', () =>
-        pm.addComment(task.id, successComment(run, verdict.commitHash, verdict.checkOutput, agentReport, verdict.review)),
+        pm.addComment(task.id, successComment(run, verdict.commitHash, verdict.checkOutput, agentReport, verdict.review, verdict.publication)),
       );
     } else if (verdict.kind === 'questions') {
       status = 'blocked';
@@ -331,45 +418,56 @@ async function afterPlan(deps: Deps, root: string, snapshot: ProtectedSnapshot, 
   return questionsOf(result) ?? outcomeVerdict;
 }
 
-async function afterImplement(
+async function afterDevelop(
   deps: Deps,
   project: Project,
+  task: { id: number; name: string },
   root: string,
+  branch: string,
   snapshot: ProtectedSnapshot,
   runId: number,
   result: PhaseResult,
+  cycle: number,
+  startHead: string,
   note: (text: string) => void,
 ): Promise<{ verdict: Verdict | null; checkOutput: string }> {
-  const questions = questionsOf(result);
-  if (questions !== null) {
-    return { verdict: questions, checkOutput: '' };
-  }
-  const outcomeVerdict = judgeOutcome(deps, runId, result.outcome);
-  if (outcomeVerdict !== null) {
-    return { verdict: outcomeVerdict, checkOutput: '' };
-  }
   const changed = await deps.git.protectedChanges(root, snapshot);
   if (changed.length > 0) {
     return { verdict: failure(protectedAfterReason(changed)), checkOutput: '' };
   }
-  if (!(await deps.git.hasChanges(root))) {
-    return { verdict: failure('the agent did not change any file'), checkOutput: '' };
+  const now = await deps.git.currentBranch(root);
+  if (now !== branch) {
+    return { verdict: failure(`the agent left branch ${branch} for ${now}. Clean the project root by hand before unblocking the task.`), checkOutput: '' };
   }
-  const check = await deps.git.runCheck(root, project.checkCommand, CHECK_TIMEOUT_MS);
-  note(`check ${check.ok ? 'passed' : 'failed'}`);
+  const early = questionsOf(result) ?? judgeOutcome(deps, runId, result.outcome);
+  let check = { ok: true, output: '' };
+  if (early === null) {
+    check = await deps.git.runCheck(root, project.checkCommand, CHECK_TIMEOUT_MS);
+    note(`check ${check.ok ? 'passed' : 'failed'}`);
+    const afterCheck = await deps.git.protectedChanges(root, snapshot);
+    if (afterCheck.length > 0) {
+      return { verdict: failure(protectedAfterReason(afterCheck), check.output), checkOutput: check.output };
+    }
+  }
+  const subject = cycle === 1 ? `agent: ${task.name} (#${task.id})` : `agent: fixes after review ${cycle - 1}, ${task.name} (#${task.id})`;
+  const hash = await deps.git.commitIfChanged(root, subject);
+  if (hash !== null) {
+    note(`commit ${hash} of the files the agent left uncommitted`);
+  }
+  if (early !== null) {
+    return { verdict: early, checkOutput: '' };
+  }
   if (!check.ok) {
     return { verdict: failure('the project check failed', check.output), checkOutput: check.output };
   }
-  const afterCheck = await deps.git.protectedChanges(root, snapshot);
-  if (afterCheck.length > 0) {
-    return { verdict: failure(protectedAfterReason(afterCheck), check.output), checkOutput: check.output };
+  if (cycle === 1 && (await deps.git.headCommit(root)) === startHead) {
+    return { verdict: failure('the agent did not change any file'), checkOutput: check.output };
   }
   return { verdict: null, checkOutput: check.output };
 }
 
 async function afterReview(
   deps: Deps,
-  task: { id: number; name: string },
   root: string,
   snapshot: ProtectedSnapshot,
   runId: number,
@@ -377,28 +475,22 @@ async function afterReview(
   reportPath: string,
   checkOutput: string,
   note: (text: string) => void,
-): Promise<Verdict> {
+): Promise<{ kind: 'verdict'; verdict: Verdict } | { kind: 'review'; review: ReviewResult }> {
   const outcomeVerdict = judgeOutcome(deps, runId, result.outcome);
   if (outcomeVerdict !== null) {
-    return outcomeVerdict;
+    return { kind: 'verdict', verdict: outcomeVerdict };
   }
   const changed = await deps.git.protectedChanges(root, snapshot);
   if (changed.length > 0) {
-    return failure(protectedAfterReason(changed), checkOutput);
+    return { kind: 'verdict', verdict: failure(protectedAfterReason(changed), checkOutput) };
+  }
+  if (await deps.git.hasChanges(root)) {
+    return { kind: 'verdict', verdict: failure('the review changed files in the project root. Clean the project root by hand before unblocking the task.', checkOutput) };
   }
   const review = parseReview(result.report);
   note(`review verdict: ${review.verdict ?? 'missing'}`);
   if (review.verdict === null) {
-    return failure(`the review returned no verdict. Report: ${reportPath}`, checkOutput);
+    return { kind: 'verdict', verdict: failure(`the review returned no verdict. Report: ${reportPath}`, checkOutput) };
   }
-  if (review.verdict === 'NOT READY') {
-    return failure(`the review found the work NOT READY. Report: ${reportPath}\nMust fix:\n${review.mustFix ?? 'not listed'}`, checkOutput);
-  }
-  const commitHash = await deps.git.commitAll(root, `agent: ${task.name} (#${task.id})`);
-  note(`commit ${commitHash}`);
-  const committed = await deps.git.protectedChanges(root, snapshot);
-  if (committed.length > 0) {
-    return failure(protectedCommittedReason(commitHash, committed), checkOutput);
-  }
-  return { kind: 'success', commitHash, checkOutput, review: { verdict: review.verdict, shouldImprove: review.shouldImprove, reportPath } };
+  return { kind: 'review', review };
 }

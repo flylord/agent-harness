@@ -6,7 +6,8 @@ Sve stavke su uočene u kodu na commitu `8971ecb`.
 - **Nema migracija baze.** Šema se primenjuje samo sa `CREATE TABLE IF NOT EXISTS`.
 - **Istorija raste neograničeno.** `runs` i `run_events` se nikad ne čiste.
 - **Commit može pokupiti tuđe izmene.** Root mora biti čist pre planiranja, ali izmene koje Human napravi u projektu dok agent radi ulaze u commit taska.
-- **Review može menjati fajlove.** Faza reviewa ima `Write` zbog izveštaja; prompt zabranjuje druge izmene, ali harness to ne proverava, a takve izmene ulaze u commit.
+- **Review može menjati fajlove pa ih vratiti.** Harness posle reviewa odbija root sa izmenama, ali ne vidi izmenu koju je review sam vratio pre kraja.
+- **PR zavisi od `gh` prijave.** Servis koristi `gh` sa `PATH`-a i njegovu prijavu; bez nje task ide u pregled bez PR-a, sa razlogom u komentaru.
 - **Stari worktree-i ostaju.** Direktorijumi `.agent-worktrees/` i grane `agent/task-<id>` iz vremena pre rada u root-u se ne brišu.
 - **Unit fajl ima apsolutne putanje.** `ExecStart` i `PATH` u `scripts/agent-harness.service` sadrže putanju korisnika i verziju Node-a.
 - **Ponovni pokušaj PM poziva.** `createReconnectingCaller` ponavlja svaki neuspeli poziv jednom, i za upise (`move_task`, `add_comment`), pa ako je prvi upis stigao do servera a odgovor se izgubio, komentar može biti dupliran.

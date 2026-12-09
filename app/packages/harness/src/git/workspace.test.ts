@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commitAll, currentBranch, ensureGitignoreLine, hasChanges, headCommit, protectedChanges, protectedSnapshot, runCheck } from './workspace.js';
+import { commitAll, commitIfChanged, currentBranch, ensureGitignoreLine, hasChanges, headCommit, protectedChanges, protectedSnapshot, pushBranch, runCheck, startTaskBranch, switchBranch, taskBranchName } from './workspace.js';
 
 let repo: string;
 
@@ -316,5 +316,53 @@ describe('repoStatus and initRepo', () => {
     const { initRepo } = await import('./workspace.js');
     await expect(initRepo(repo, 'main', null)).rejects.toThrow('already a git repository');
     await expect(initRepo(join(repo, 'n'), 'master', 'git@github.com:a/b.git')).rejects.toThrow('https');
+  });
+});
+
+describe('task branches', () => {
+  it('names the branch from the task id and an ascii slug of the name', () => {
+    expect(taskBranchName(563, 'Kompletan MCP i REST APi i za admina/prodavca')).toBe('agent/task-563-kompletan-mcp-i-rest-api-i-za-admina-pro');
+    expect(taskBranchName(9, 'Đak čita šešir!')).toBe('agent/task-9-djak-cita-sesir');
+    expect(taskBranchName(4, '???')).toBe('agent/task-4');
+  });
+
+  it('starts a new branch from the base and reuses it on the next run', async () => {
+    git(repo, 'checkout', '-q', '-b', 'other');
+    writeFileSync(join(repo, 'o.txt'), 'o');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'other');
+    await startTaskBranch(repo, 'main', 'agent/task-1-x');
+    expect(await currentBranch(repo)).toBe('agent/task-1-x');
+    expect(existsSync(join(repo, 'o.txt'))).toBe(false);
+    writeFileSync(join(repo, 'b.txt'), 'b');
+    const hash = await commitIfChanged(repo, 'feat: b');
+    expect(hash).toMatch(/^[0-9a-f]{40}$/);
+    expect(await commitIfChanged(repo, 'nothing')).toBeNull();
+    await switchBranch(repo, 'main');
+    expect(existsSync(join(repo, 'b.txt'))).toBe(false);
+    await startTaskBranch(repo, 'main', 'agent/task-1-x');
+    expect(await headCommit(repo)).toBe(hash);
+  });
+
+  it('fails when the base branch does not exist', async () => {
+    await expect(startTaskBranch(repo, 'nope', 'agent/task-2')).rejects.toThrow(/nope/);
+  });
+
+  it('pushes the branch to origin', async () => {
+    const remote = mkdtempSync(join(tmpdir(), 'harness-remote-'));
+    try {
+      git(remote, 'init', '-q', '--bare');
+      git(repo, 'remote', 'add', 'origin', remote);
+      await startTaskBranch(repo, 'main', 'agent/task-3');
+      await pushBranch(repo, 'agent/task-3');
+      expect(git(remote, 'rev-parse', 'agent/task-3').trim()).toBe(await headCommit(repo));
+      expect(git(repo, 'rev-parse', '--abbrev-ref', 'agent/task-3@{upstream}').trim()).toBe('origin/agent/task-3');
+    } finally {
+      rmSync(remote, { recursive: true, force: true });
+    }
+  });
+
+  it('push without origin fails with the git message', async () => {
+    await expect(pushBranch(repo, 'main')).rejects.toThrow(/origin/);
   });
 });

@@ -1,6 +1,6 @@
 # agent-harness: projektna dokumentacija
 
-Lokalni Node/TypeScript servis. Na svaka 2 minuta prolazi kroz uključene linije, uzima prvi slobodan task iz zadate liste u project manageru (PM, preko MCP), pokreće Claude Code CLI u root-u projekta kroz planiranje, implementaciju i review, pokreće proveru projekta, komituje rezultat i premešta task u listu za pregled. Uz servis ide React monitor GUI koji isti proces servira na `127.0.0.1`.
+Lokalni Node/TypeScript servis. Na svaka 2 minuta prolazi kroz uključene linije, uzima prvi slobodan task iz zadate liste u project manageru (PM, preko MCP), pokreće Claude Code CLI u root-u projekta na grani taska kroz planiranje i do tri ciklusa razvoja i reviewa, pokreće proveru projekta, komituje posle svakog razvoja, pushuje granu, otvara pull request i premešta task u listu za pregled. Uz servis ide React monitor GUI koji isti proces servira na `127.0.0.1`.
 
 Poslednja provera prema kodu: commit `8971ecb` (2026-12-09).
 
