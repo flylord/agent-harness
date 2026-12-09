@@ -68,6 +68,7 @@ export const api = {
   updateLane: (id: number, body: Partial<LaneBody>) => request<Lane>(`/api/lanes/${id}`, { method: 'PUT', body }),
   deleteLane: (id: number) => request<void>(`/api/lanes/${id}`, { method: 'DELETE' }),
   projects: () => request<Project[]>('/api/projects'),
+  projectCatalog: (pmProjectId: number) => request<{ markdown: string; file: string }>(`/api/projects/${pmProjectId}/catalog`),
   saveProject: (body: Project) => request<Project>('/api/projects', { method: 'PUT', body }),
   pmProjects: () => request<PmProject[]>('/api/pm/projects'),
   pmLists: (projectId: number) => request<PmTaskList[]>(`/api/pm/projects/${projectId}/lists`),

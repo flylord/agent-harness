@@ -5,6 +5,7 @@ import { api, useProjects } from '../lib/api';
 import { Select } from '../components/Select';
 import { DataTable, type DataTableColumnDef } from '../components/DataTable';
 import { Modal } from '../components/Modal';
+import { ProjectTabs } from './ProjectCatalog';
 import { ErrorText, Field, Loading, PageHeader, input, muted, primaryButton } from '../lib/ui';
 
 const PAGE_SIZE = 25;
@@ -184,7 +185,13 @@ export function ProjectsPage(): ReactElement {
         </>
       )}
       <Modal open={editing !== null || creating} title={editing ? editing.name : 'Novi projekat'} onClose={close}>
-        {editing && <ProjectForm key={editing.pmProjectId} initial={editing} isNew={false} onSaved={close} />}
+        {editing && (
+          <ProjectTabs
+            key={editing.pmProjectId}
+            pmProjectId={editing.pmProjectId}
+            settings={<ProjectForm initial={editing} isNew={false} onSaved={close} />}
+          />
+        )}
         {creating && <ProjectForm key="new" initial={EMPTY} isNew onSaved={close} />}
       </Modal>
     </div>
