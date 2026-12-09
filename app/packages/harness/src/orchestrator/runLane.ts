@@ -8,8 +8,8 @@ import { buildClaudeArgs, writeMcpConfig } from '../runner/claudeArgs.js';
 import { buildPrompt, SYSTEM_APPEND } from '../runner/prompt.js';
 import type { runClaude } from '../runner/spawnClaude.js';
 import type { Outcome } from '../runner/parseClaude.js';
-import type { commitAll, hasChanges, prepareWorktree, runCheck } from '../git/workspace.js';
-import { failureComment, limitComment, shutdownComment, successComment } from './comments.js';
+import type { commitAll, hasChanges, prepareWorktree, protectedChanges, runCheck } from '../git/workspace.js';
+import { failureComment, limitComment, protectedAfterReason, protectedBeforeReason, shutdownComment, successComment } from './comments.js';
 
 export const RUN_TIMEOUT_MS = 2_700_000;
 export const CHECK_TIMEOUT_MS = 600_000;
@@ -22,6 +22,7 @@ export interface Deps {
   git: {
     prepareWorktree: typeof prepareWorktree;
     hasChanges: typeof hasChanges;
+    protectedChanges: typeof protectedChanges;
     runCheck: typeof runCheck;
     commitAll: typeof commitAll;
   };
@@ -110,25 +111,30 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
   try {
     emit(run.id, 'harness', `task premešten u listu ${project.inProgressListName}`);
     emit(run.id, 'harness', `worktree spreman: ${worktree.path}`);
-    const mcpConfigPath = writeMcpConfig(join(deps.config.dataDir, 'mcp', `run-${run.id}`), deps.config.pmUrl, deps.config.pmToken);
-    outcome = await deps.runClaude({
-      bin: deps.config.claudeBin,
-      cwd: worktree.path,
-      args: buildClaudeArgs({
-        model: lane.model,
-        effort: lane.effort,
-        prompt: buildPrompt(task, taskComments, project),
-        mcpConfigPath,
-        systemAppend: SYSTEM_APPEND,
-      }),
-      timeoutMs: RUN_TIMEOUT_MS,
-      onEvent: (e) => {
-        if (e.kind === 'result') agentReport = e.text;
-        emit(run.id, e.kind, e.text, e.raw);
-      },
-      shouldCancel: () => store.isCancelRequested(run.id),
-    });
-    verdict = await judge(deps, project, task, run.id, worktree.path, outcome, (t) => emit(run.id, 'harness', t));
+    const preExisting = await git.protectedChanges(worktree.path);
+    if (preExisting.length > 0) {
+      verdict = { kind: 'failure', status: 'failed', reason: protectedBeforeReason(preExisting), checkOutput: null };
+    } else {
+      const mcpConfigPath = writeMcpConfig(join(deps.config.dataDir, 'mcp', `run-${run.id}`), deps.config.pmUrl, deps.config.pmToken);
+      outcome = await deps.runClaude({
+        bin: deps.config.claudeBin,
+        cwd: worktree.path,
+        args: buildClaudeArgs({
+          model: lane.model,
+          effort: lane.effort,
+          prompt: buildPrompt(task, taskComments, project),
+          mcpConfigPath,
+          systemAppend: SYSTEM_APPEND,
+        }),
+        timeoutMs: RUN_TIMEOUT_MS,
+        onEvent: (e) => {
+          if (e.kind === 'result') agentReport = e.text;
+          emit(run.id, e.kind, e.text, e.raw);
+        },
+        shouldCancel: () => store.isCancelRequested(run.id),
+      });
+      verdict = await judge(deps, project, task, run.id, worktree.path, outcome, (t) => emit(run.id, 'harness', t));
+    }
   } catch (err) {
     verdict = { kind: 'failure', status: 'failed', reason: message(err), checkOutput: null };
   }
@@ -199,6 +205,10 @@ async function judge(
   }
   if (outcome.status === 'failed') return { kind: 'failure', status: 'failed', reason: outcome.error ?? 'agent nije uspeo', checkOutput: null };
 
+  const protectedPaths = await deps.git.protectedChanges(path);
+  if (protectedPaths.length > 0) {
+    return { kind: 'failure', status: 'failed', reason: protectedAfterReason(protectedPaths), checkOutput: null };
+  }
   if (!(await deps.git.hasChanges(path))) {
     return { kind: 'failure', status: 'failed', reason: 'agent nije promenio nijedan fajl', checkOutput: null };
   }

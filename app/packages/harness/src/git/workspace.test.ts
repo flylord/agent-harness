@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commitAll, hasChanges, prepareWorktree, runCheck } from './workspace.js';
+import { commitAll, hasChanges, prepareWorktree, protectedChanges, runCheck } from './workspace.js';
 
 let repo: string;
 
@@ -216,5 +216,77 @@ describe('safety', () => {
       }
       rmSync(other, { recursive: true, force: true });
     }
+  });
+});
+
+describe('protectedChanges', () => {
+  it('returns nothing for a clean tree and for unrelated changes', async () => {
+    expect(await protectedChanges(repo)).toEqual([]);
+    writeFileSync(join(repo, 'a.txt'), 'changed');
+    writeFileSync(join(repo, 'claude.json'), '{}');
+    expect(await protectedChanges(repo)).toEqual([]);
+  });
+
+  it('reports a tracked modified .claude/settings.json', async () => {
+    mkdirSync(join(repo, '.claude'));
+    writeFileSync(join(repo, '.claude', 'settings.json'), '{}');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-m', 'claude');
+    writeFileSync(join(repo, '.claude', 'settings.json'), '{"hooks":{}}');
+    expect(await protectedChanges(repo)).toEqual(['.claude/settings.json']);
+  });
+
+  it('reports staged additions and tracked deletions', async () => {
+    mkdirSync(join(repo, '.claude'));
+    writeFileSync(join(repo, '.claude', 'old.json'), '{}');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-m', 'claude');
+    rmSync(join(repo, '.claude', 'old.json'));
+    writeFileSync(join(repo, '.mcp.json'), '{}');
+    git(repo, 'add', '.mcp.json');
+    expect((await protectedChanges(repo)).sort()).toEqual(['.claude/old.json', '.mcp.json']);
+  });
+
+  it('reports an untracked nested .mcp.json', async () => {
+    mkdirSync(join(repo, 'pkg'));
+    writeFileSync(join(repo, 'pkg', '.mcp.json'), '{}');
+    expect(await protectedChanges(repo)).toEqual(['pkg/.mcp.json']);
+  });
+
+  it('reports an ignored .claude/settings.local.json', async () => {
+    writeFileSync(join(repo, '.gitignore'), '.claude/settings.local.json\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-m', 'ignore');
+    mkdirSync(join(repo, '.claude'));
+    writeFileSync(join(repo, '.claude', 'settings.local.json'), '{}');
+    expect(await protectedChanges(repo)).toEqual(['.claude/settings.local.json']);
+  });
+
+  it('reports both sides of a rename into .claude', async () => {
+    writeFileSync(join(repo, 'hook.json'), '{}');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-m', 'hook');
+    mkdirSync(join(repo, '.claude'));
+    git(repo, 'mv', 'hook.json', '.claude/hook.json');
+    expect(await protectedChanges(repo)).toEqual(['.claude/hook.json']);
+  });
+
+  it('handles paths with spaces', async () => {
+    mkdirSync(join(repo, 'my pkg', '.claude'), { recursive: true });
+    writeFileSync(join(repo, 'my pkg', '.claude', 'a b.json'), '{}');
+    writeFileSync(join(repo, 'my pkg', 'other file.txt'), 'x');
+    expect(await protectedChanges(repo)).toEqual(['my pkg/.claude/a b.json']);
+  });
+
+  it('works on a reused task worktree', async () => {
+    const wt = await prepareWorktree(repo, 'main', 3);
+    mkdirSync(join(wt.path, '.claude'));
+    writeFileSync(join(wt.path, '.claude', 'settings.json'), '{}');
+    expect(await protectedChanges(wt.path)).toEqual(['.claude/settings.json']);
+  });
+
+  it('rejects a path that is not a repo root', async () => {
+    mkdirSync(join(repo, 'sub'));
+    await expect(protectedChanges(join(repo, 'sub'))).rejects.toThrow();
   });
 });

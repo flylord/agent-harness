@@ -42,6 +42,7 @@ function deps(): Deps {
     git: {
       prepareWorktree: async (repo, _b, id) => ({ path: `${repo}/.agent-worktrees/task-${id}`, branch: `agent/task-${id}` }),
       hasChanges: async () => true,
+      protectedChanges: async () => [],
       runCheck: async () => ({ ok: true, output: 'ok' }),
       commitAll: async () => 'abc123',
     },

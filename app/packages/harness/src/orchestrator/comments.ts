@@ -28,6 +28,14 @@ export function successComment(run: Run, commitHash: string, checkOutput: string
   ]);
 }
 
+export function protectedBeforeReason(paths: string[]): string {
+  return `Agent je izmenio zaštićene fajlove Claude konfiguracije u worktree-u: ${paths.join(', ')}. Run nije pokrenut. Fajlove treba ručno očistiti pre odblokiranja.`;
+}
+
+export function protectedAfterReason(paths: string[]): string {
+  return `Agent je izmenio zaštićene fajlove Claude konfiguracije: ${paths.join(', ')}. Izmene nisu komitovane. Worktree treba ručno očistiti pre odblokiranja.`;
+}
+
 export function failureComment(run: Run, reason: string, checkOutput: string | null): string {
   return join([
     `Agent nije završio task. ${header(run)}`,

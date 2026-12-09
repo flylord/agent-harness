@@ -135,6 +135,26 @@ export async function hasChanges(path: string): Promise<boolean> {
   return (await git(path, ['status', '--porcelain'])).trim().length > 0;
 }
 
+function isProtectedPath(path: string): boolean {
+  const parts = path.split('/');
+  return parts[parts.length - 1] === '.mcp.json' || parts.includes('.claude');
+}
+
+export async function protectedChanges(path: string): Promise<string[]> {
+  await assertToplevel(path);
+  const out = await git(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored']);
+  const fields = out.split('\0');
+  const found = new Set<string>();
+  for (let i = 0; i < fields.length; i++) {
+    const entry = fields[i] ?? '';
+    if (entry.length < 4) continue;
+    const paths = [entry.slice(3)];
+    if (entry[0] === 'R' || entry[0] === 'C' || entry[1] === 'R' || entry[1] === 'C') paths.push(fields[++i] ?? '');
+    for (const p of paths) if (p && isProtectedPath(p)) found.add(p);
+  }
+  return [...found];
+}
+
 export function runCheck(
   path: string,
   command: string | null,
