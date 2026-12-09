@@ -1,0 +1,85 @@
+import { useQuery } from '@tanstack/react-query';
+import type { Effort, Lane, Model, Project, Run } from '@harness/shared';
+
+export interface PmProject {
+  id: number;
+  name: string;
+}
+
+export interface PmTaskList {
+  id: number;
+  name: string;
+  finishedTask: boolean;
+}
+
+export interface Settings {
+  enabled: boolean;
+  workingHours: { start: string; end: string } | null;
+  pausedUntil: number | null;
+}
+
+export interface Block {
+  pmTaskId: number;
+  runId: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface LaneBody {
+  pmProjectId: number;
+  pmTaskListId: number;
+  name: string;
+  model: Model;
+  effort: Effort;
+  enabled: boolean;
+}
+
+export async function request<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: init?.method ?? 'GET',
+      headers: init?.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
+  } catch {
+    throw new Error('Server nije dostupan.');
+  }
+  if (!res.ok) {
+    let message = `Greška ${res.status}.`;
+    try {
+      const data = (await res.json()) as { error?: unknown };
+      if (typeof data.error === 'string') message = data.error;
+    } catch {
+      message = `Greška ${res.status}.`;
+    }
+    throw new Error(message);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const api = {
+  runs: () => request<Run[]>('/api/runs'),
+  run: (id: number) => request<Run>(`/api/runs/${id}`),
+  stopRun: (id: number) => request<{ ok: true }>(`/api/runs/${id}/stop`, { method: 'POST' }),
+  lanes: () => request<Lane[]>('/api/lanes'),
+  createLane: (body: LaneBody) => request<Lane>('/api/lanes', { method: 'POST', body }),
+  updateLane: (id: number, body: Partial<LaneBody>) => request<Lane>(`/api/lanes/${id}`, { method: 'PUT', body }),
+  deleteLane: (id: number) => request<void>(`/api/lanes/${id}`, { method: 'DELETE' }),
+  projects: () => request<Project[]>('/api/projects'),
+  saveProject: (body: Project) => request<Project>('/api/projects', { method: 'PUT', body }),
+  pmProjects: () => request<PmProject[]>('/api/pm/projects'),
+  pmLists: (projectId: number) => request<PmTaskList[]>(`/api/pm/projects/${projectId}/lists`),
+  settings: () => request<Settings>('/api/settings'),
+  saveSettings: (body: { enabled?: boolean; workingHours?: { start: string; end: string } | null }) =>
+    request<Settings>('/api/settings', { method: 'PUT', body }),
+  blocks: () => request<Block[]>('/api/blocks'),
+  unblock: (pmTaskId: number) => request<void>(`/api/blocks/${pmTaskId}`, { method: 'DELETE' }),
+};
+
+export const useRuns = () => useQuery({ queryKey: ['runs'], queryFn: api.runs, refetchInterval: 5000 });
+export const useLanes = () => useQuery({ queryKey: ['lanes'], queryFn: api.lanes });
+export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: api.projects });
+export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: api.settings });
+export const useBlocks = () => useQuery({ queryKey: ['blocks'], queryFn: api.blocks });

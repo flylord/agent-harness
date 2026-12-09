@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "pnpm --filter @harness/monitor build",
+    "dev:monitor": "pnpm --filter @harness/monitor dev"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
