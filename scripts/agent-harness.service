@@ -4,9 +4,9 @@ After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/projects/agent-harness
+WorkingDirectory=%h/projects/agent-harness/app/packages/harness
 Environment=PATH=/home/flylord/.nvm/versions/node/v26.13.1/bin:/home/flylord/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/home/flylord/.nvm/versions/node/v26.13.1/bin/node --import tsx app/packages/harness/src/main.ts
+ExecStart=/home/flylord/.nvm/versions/node/v26.13.1/bin/node --import tsx src/main.ts
 Restart=on-failure
 RestartSec=5
 KillMode=mixed
