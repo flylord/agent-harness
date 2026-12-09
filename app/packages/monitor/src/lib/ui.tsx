@@ -75,11 +75,12 @@ export function SuccessText({ children }: { children: ReactNode }) {
   return <span className="text-sm font-medium text-green-700 dark:text-green-400">{children}</span>;
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="flex flex-1 flex-col gap-1.5">
       <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{label}</span>
       {children}
+      {hint && <span className={`text-xs ${muted}`}>{hint}</span>}
     </label>
   );
 }

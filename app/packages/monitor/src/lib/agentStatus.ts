@@ -11,7 +11,7 @@ export type AgentStatus =
 
 const minutes = (hhmm: string): number => {
   const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
+  return (h ?? 0) * 60 + (m ?? 0);
 };
 
 export function inWorkingHours(hours: { start: string; end: string } | null, now: Date): boolean {

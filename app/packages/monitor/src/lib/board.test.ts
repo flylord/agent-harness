@@ -38,7 +38,7 @@ describe('classifyBoard', () => {
   });
   it('review carries latest run', () => {
     const b = classifyBoard(project, [list(123, [[10, 0]])], lanes, [run(3, 1, 10, 'failed'), run(7, 1, 10, 'succeeded')], []);
-    expect(b.review[0].run?.id).toBe(7);
+    expect(b.review[0]?.run?.id).toBe(7);
   });
   it('other project ignored', () => {
     const b = classifyBoard(project, [list(300, [[30, 0]])], lanes, [run(5, 9, 31, 'failed')], [block(31, 5)]);
