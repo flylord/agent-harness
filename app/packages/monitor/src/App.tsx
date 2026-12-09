@@ -2,6 +2,7 @@ import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { RunsPage } from './pages/RunsPage';
 import { RunPage } from './pages/RunPage';
 import { HomePage } from './pages/HomePage';
+import { ProjectPage } from './pages/ProjectPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useTheme } from './lib/useTheme';
 
@@ -73,6 +74,7 @@ export function App() {
           <Route path="/runs/:id" element={<RunPage />} />
           <Route path="/lanes" element={<Navigate to="/" replace />} />
           <Route path="/projects" element={<Navigate to="/" replace />} />
+          <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<p>Stranica ne postoji.</p>} />
         </Routes>
