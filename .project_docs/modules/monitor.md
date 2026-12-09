@@ -20,7 +20,7 @@ React SPA za praćenje i podešavanje harnessa. Sav tekst je na srpskom.
 | `/` | `RunsPage` | Lista runova, osvežava se na 5 s |
 | `/runs/:id` | `RunPage` | Detalji runa (osvežava se na 3 s dok je `running`), uživo log, dugme za zaustavljanje |
 | `/lanes` | `LanesPage` | Linije: dodavanje, izmena modela, efforta i uključenosti, brisanje; liste iz PM-a |
-| `/projects` | `ProjectsPage` | Povezivanje PM projekta sa repoom, granom, proverom i statusnim listama |
+| `/projects` | `ProjectsPage` | Tabela projekata (`DataTable` na `@tanstack/react-table`) sa pretragom i paginacijom na klijentu, 25 po strani; klik na red ili "Novi projekat" otvara formu u `Modal`u |
 | `/settings` | `SettingsPage` | Glavni prekidač, radno vreme, pauza, blokirani taskovi sa odblokiranjem |
 
 ## Uživo log
