@@ -4,3 +4,4 @@ dist/
 .agent-worktrees/
 .superpowers/
 .playwright-mcp/
+catalog/project_docs/project_catalog/
