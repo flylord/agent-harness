@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import type { Lane, Run } from '@harness/shared';
+import type { Settings } from './api';
+import { agentStatus, inWorkingHours } from './agentStatus';
+
+const lane = (enabled = true): Lane => ({ id: 1, pmProjectId: 28, pmTaskListId: 200, name: 'Agent', model: 'sonnet', effort: 'medium', enabled });
+const run = (status: Run['status']): Run => ({
+  id: 1, laneId: 1, pmTaskId: 5, taskName: 'T', model: 'sonnet', effort: 'medium', status,
+  startedAt: '2026-12-09T10:00:00Z', finishedAt: null, error: null, branch: 'agent/task-5', worktreePath: '/x', costUsd: null,
+});
+const settings = (s: Partial<Settings> = {}): Settings => ({ enabled: true, workingHours: null, pausedUntil: null, ...s });
+const at = (h: number, m = 0) => new Date(2026, 11, 9, h, m);
+
+describe('agentStatus', () => {
+  it('disabled wins over everything', () => {
+    expect(agentStatus(settings({ enabled: false }), [lane()], [run('running')], at(12))).toEqual({ kind: 'disabled' });
+  });
+  it('noLanes when only disabled lanes', () => {
+    expect(agentStatus(settings(), [lane(false)], [], at(12))).toEqual({ kind: 'noLanes' });
+  });
+  it('paused uses seconds', () => {
+    const now = at(12);
+    const pausedUntil = Math.floor(now.getTime() / 1000) + 60;
+    const s = agentStatus(settings({ pausedUntil }), [lane()], [], now);
+    expect(s.kind).toBe('paused');
+    if (s.kind === 'paused') expect(s.until.getTime()).toBe(pausedUntil * 1000);
+    expect(agentStatus(settings({ pausedUntil: Math.floor(now.getTime() / 1000) - 1 }), [lane()], [], now).kind).toBe('ready');
+  });
+  it('offHours across midnight', () => {
+    const s = settings({ workingHours: { start: '22:00', end: '06:00' } });
+    expect(agentStatus(s, [lane()], [], at(12))).toEqual({ kind: 'offHours', start: '22:00', end: '06:00', resumesAt: '22:00' });
+    expect(agentStatus(s, [lane()], [], at(23)).kind).toBe('ready');
+    expect(agentStatus(s, [lane()], [], at(5, 59)).kind).toBe('ready');
+  });
+  it('start equal end means always', () => {
+    expect(inWorkingHours({ start: '09:00', end: '09:00' }, at(3))).toBe(true);
+  });
+  it('working lists running runs', () => {
+    const s = agentStatus(settings(), [lane()], [run('running'), run('failed')], at(12));
+    expect(s.kind).toBe('working');
+    if (s.kind === 'working') expect(s.runs).toHaveLength(1);
+  });
+  it('ready otherwise', () => {
+    expect(agentStatus(settings(), [lane()], [run('succeeded')], at(12))).toEqual({ kind: 'ready' });
+  });
+});
