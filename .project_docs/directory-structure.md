@@ -20,7 +20,7 @@ agent-harness/
 │       │   └── test/fake-claude.mjs  lažni Claude CLI za testove
 │       ├── monitor/
 │       │   ├── src/App.tsx, main.tsx
-│       │   ├── src/pages/       RunsPage, RunPage, LanesPage, ProjectsPage, ProjectCatalog, SettingsPage
+│       │   ├── src/pages/       HomePage, ProjectPage, RunsPage, RunPage, ProjectCatalog, SettingsPage
 │       │   ├── src/lib/         api.ts, useRunEvents.ts, format.ts, ui.tsx, useNow.ts
 │       │   └── dist/            build izlaz (nije u gitu)
 │       └── shared/src/types.ts  zajednički tipovi

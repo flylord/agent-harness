@@ -63,8 +63,11 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
         effort: v.effort,
         enabled: v.enabled,
       };
-      if (lane) await api.updateLane(lane.id, body);
-      else await api.createLane(body);
+      if (lane) {
+        await api.updateLane(lane.id, body);
+      } else {
+        await api.createLane(body);
+      }
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['lanes'] });
@@ -79,9 +82,14 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
   const next = (): void => {
     const e = stepErrors(step, v, lists.data ?? []);
     setErrors(e);
-    if (e.length > 0) return;
-    if (step < 3) setStep((step + 1) as Step);
-    else save.mutate();
+    if (e.length > 0) {
+      return;
+    }
+    if (step < 3) {
+      setStep((step + 1) as Step);
+    } else {
+      save.mutate();
+    }
   };
 
   if (done) {

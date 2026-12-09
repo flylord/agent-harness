@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, useBlocks, useSettings } from '../lib/api';
+import { api, useBlocks, useLanes, useRuns, useSettings } from '../lib/api';
+import { projectOfBlock } from '../lib/board';
 import { formatDateTime, formatEpochSeconds } from '../lib/format';
-import { Card, Empty, ErrorText, Loading, PageHeader, button, checkbox, input, muted, row, table, tableWrap, td, th } from '../lib/ui';
+import { Card, ErrorText, Loading, PageHeader, button, checkbox, input, muted, row, table, tableWrap, td, th } from '../lib/ui';
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
   const settings = useSettings();
   const blocks = useBlocks();
+  const lanes = useLanes();
+  const runs = useRuns();
+  const orphans = (blocks.data ?? []).filter((b) => runs.data && lanes.data && projectOfBlock(b, runs.data, lanes.data) === null);
   const [limitHours, setLimitHours] = useState(false);
   const [start, setStart] = useState('08:00');
   const [end, setEnd] = useState('18:00');
@@ -36,14 +40,15 @@ export function SettingsPage() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <PageHeader title="Podešavanja" description="Rad harness servisa i blokirani taskovi." />
+      <PageHeader title="Podešavanja" description="Kada agent sme da radi." />
       <Loading query={settings} />
       {s && (
-        <Card title="Rad servisa">
+        <Card title="Agent">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input className={checkbox} type="checkbox" checked={s.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ enabled: e.target.checked })} />
-            Glavni prekidač (harness pokreće runove)
+            Agent uključen
           </label>
+          <p className={`-mt-2 text-xs ${muted}`}>Isključen: agent ne uzima nijedan task ni iz jednog projekta. Započeti task se završava.</p>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-sm">
               <input className={checkbox} type="checkbox" checked={limitHours} onChange={(e) => setLimitHours(e.target.checked)} />
@@ -64,18 +69,19 @@ export function SettingsPage() {
               Sačuvaj radno vreme
             </button>
           </div>
+          <p className={`-mt-2 text-xs ${muted}`}>Van ovog vremena agent ne uzima nove taskove; započeti završava.</p>
           <p className="text-sm">
-            <span className={muted}>Pauza do:</span> {s.pausedUntil == null ? 'nema pauze' : `${formatEpochSeconds(s.pausedUntil)}${paused ? '' : ' (isteklo)'}`}
+            <span className={muted}>Pauza zbog limita Claude naloga do:</span> {s.pausedUntil == null ? 'nema pauze' : `${formatEpochSeconds(s.pausedUntil)}${paused ? '' : ' (isteklo)'}`}
           </p>
           <ErrorText error={save.error} />
         </Card>
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Blokirani taskovi</h2>
-        <Loading query={blocks} />
-        {blocks.data && blocks.data.length === 0 && <Empty>Nema blokiranih taskova.</Empty>}
-        {blocks.data && blocks.data.length > 0 && (
+        {orphans.length > 0 && (
+          <>
+            <h2 className="text-lg font-semibold">Blokirani taskovi bez projekta</h2>
+            <p className={`text-sm ${muted}`}>Lista za agenta iz koje su ovi taskovi uzeti je obrisana. Ostali blokirani taskovi su na strani svog projekta.</p>
           <div className={tableWrap}>
             <table className={table}>
               <thead>
@@ -87,14 +93,14 @@ export function SettingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {blocks.data.map((b) => (
+                {orphans.map((b) => (
                   <tr key={b.pmTaskId} className={row}>
                     <td className={`${td} font-mono`}>#{b.pmTaskId}</td>
                     <td className={td}>{b.reason}</td>
                     <td className={td}>{formatDateTime(b.createdAt)}</td>
                     <td className={td}>
                       <button className={button} disabled={unblock.isPending} onClick={() => unblock.mutate(b.pmTaskId)}>
-                        Pusti
+                        Odblokiraj
                       </button>
                     </td>
                   </tr>
@@ -102,6 +108,7 @@ export function SettingsPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
         <ErrorText error={unblock.error} />
       </section>

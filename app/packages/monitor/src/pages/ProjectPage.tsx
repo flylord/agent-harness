@@ -29,7 +29,9 @@ export function ProjectPage(): ReactElement {
   const unblock = useMutation({ mutationFn: api.unblock, onSuccess: invalidate });
   const toggle = useMutation({ mutationFn: (l: Lane) => api.updateLane(l.id, { enabled: !l.enabled }), onSuccess: invalidate });
 
-  if (projects.isLoading) return <Loading query={projects} />;
+  if (projects.isLoading) {
+    return <Loading query={projects} />;
+  }
   if (!project) {
     return (
       <p className="text-sm">
@@ -42,9 +44,11 @@ export function ProjectPage(): ReactElement {
   const agentListNames = projectLanes.map((l) => listName(l.pmTaskListId)).join(', ') || 'za agenta';
 
   let board: ReactElement;
-  if (lists.error) board = <ErrorText error={lists.error} />;
-  else if (!lists.data || !lanes.data || !runs.data || !blocks.data) board = <p className={`text-sm ${muted}`}>Učitavanje...</p>;
-  else {
+  if (lists.error) {
+    board = <ErrorText error={lists.error} />;
+  } else if (!lists.data || !lanes.data || !runs.data || !blocks.data) {
+    board = <p className={`text-sm ${muted}`}>Učitavanje...</p>;
+  } else {
     const b = classifyBoard(project, lists.data, lanes.data, runs.data, blocks.data);
     board = (
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

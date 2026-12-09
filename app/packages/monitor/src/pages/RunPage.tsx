@@ -54,8 +54,8 @@ export function RunPage() {
   return (
     <div>
       <p className="mb-4 text-sm">
-        <Link className={link} to="/">
-          ← Nazad na runove
+        <Link className={link} to="/runs">
+          ← Nazad na istoriju rada
         </Link>
       </p>
       <Loading query={run} />

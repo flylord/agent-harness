@@ -21,15 +21,20 @@ export function AgentListForm({ project, lane, onClose }: { project: Project; la
     .map((l) => ({ value: l.id, label: l.name }));
   const save = useMutation({
     mutationFn: async () => {
-      if (listId === null) throw new Error('Izaberi listu za agenta.');
+      if (listId === null) {
+        throw new Error('Izaberi listu za agenta.');
+      }
       const body = {
         pmProjectId: project.pmProjectId,
         pmTaskListId: listId,
         name: options.find((o) => o.value === listId)?.label ?? '',
         ...cfg,
       };
-      if (lane) await api.updateLane(lane.id, body);
-      else await api.createLane(body);
+      if (lane) {
+        await api.updateLane(lane.id, body);
+      } else {
+        await api.createLane(body);
+      }
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['lanes'] });

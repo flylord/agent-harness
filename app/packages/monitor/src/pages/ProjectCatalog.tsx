@@ -1,5 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
-import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react';
+import type { ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -58,25 +57,5 @@ export function ProjectCatalog({ pmProjectId }: { pmProjectId: number }): ReactE
       </ReactMarkdown>
       <p className={`mt-4 text-xs ${muted}`}>catalog/project_docs/project_catalog/{page.data?.file}</p>
     </div>
-  );
-}
-
-const tabClass =
-  'cursor-pointer border-b-2 border-transparent px-4 py-3 text-sm font-medium text-gray-500 outline-none hover:text-gray-800 data-selected:border-indigo-600 data-selected:text-indigo-600 dark:text-gray-400 dark:hover:text-gray-200 dark:data-selected:border-indigo-400 dark:data-selected:text-indigo-400';
-
-export function ProjectTabs({ pmProjectId, settings }: { pmProjectId: number; settings: ReactNode }): ReactElement {
-  return (
-    <TabGroup>
-      <TabList className="flex border-b border-gray-200 px-2 dark:border-gray-800">
-        <Tab className={tabClass}>Podešavanja</Tab>
-        <Tab className={tabClass}>Katalog</Tab>
-      </TabList>
-      <TabPanels>
-        <TabPanel>{settings}</TabPanel>
-        <TabPanel className="p-5">
-          <ProjectCatalog pmProjectId={pmProjectId} />
-        </TabPanel>
-      </TabPanels>
-    </TabGroup>
   );
 }

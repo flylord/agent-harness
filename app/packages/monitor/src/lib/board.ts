@@ -43,26 +43,34 @@ export function classifyBoard(project: Project, lists: PmTaskList[], lanes: Lane
   };
 
   for (const run of projectRuns.filter((r) => r.status === 'running')) {
-    if (placed.has(run.pmTaskId)) continue;
+    if (placed.has(run.pmTaskId)) {
+      continue;
+    }
     placed.add(run.pmTaskId);
     board.working.push(make(run.pmTaskId, run.taskName, { run }));
   }
   for (const block of blocks) {
-    if (placed.has(block.pmTaskId) || projectOfBlock(block, runs, lanes) !== project.pmProjectId) continue;
+    if (placed.has(block.pmTaskId) || projectOfBlock(block, runs, lanes) !== project.pmProjectId) {
+      continue;
+    }
     placed.add(block.pmTaskId);
     const run = runs.find((r) => r.id === block.runId);
     board.blocked.push(make(block.pmTaskId, run?.taskName ?? `#${block.pmTaskId}`, { block, run }));
   }
   const reviewList = lists.find((l) => l.id === project.inReviewListId);
   for (const task of [...(reviewList?.tasks ?? [])].sort((a, b) => a.position - b.position)) {
-    if (placed.has(task.id)) continue;
+    if (placed.has(task.id)) {
+      continue;
+    }
     placed.add(task.id);
     board.review.push(make(task.id, task.name, { run: latestRun(projectRuns, task.id) }));
   }
   for (const list of lists.filter((l) => agentListIds.has(l.id))) {
     let first = true;
     for (const task of [...list.tasks].sort((a, b) => a.position - b.position)) {
-      if (placed.has(task.id)) continue;
+      if (placed.has(task.id)) {
+        continue;
+      }
       placed.add(task.id);
       board.waiting.push(make(task.id, task.name, { next: first }));
       first = false;

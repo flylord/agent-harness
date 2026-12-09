@@ -25,7 +25,7 @@ Menjaju se iz GUI stranice Podešavanja preko `PUT /api/settings`, čuvaju se u 
 
 ## Projekti i linije
 
-Podešavaju se iz GUI-ja (stranice Projekti i Linije), čuvaju u bazi. Vidi [api.md](api.md).
+Podešavaju se iz GUI-ja (čarobnjak projekta i strana projekta), čuvaju u bazi. Vidi [api.md](api.md).
 
 ## Konstante u kodu
 

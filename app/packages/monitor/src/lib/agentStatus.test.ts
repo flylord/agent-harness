@@ -23,7 +23,9 @@ describe('agentStatus', () => {
     const pausedUntil = Math.floor(now.getTime() / 1000) + 60;
     const s = agentStatus(settings({ pausedUntil }), [lane()], [], now);
     expect(s.kind).toBe('paused');
-    if (s.kind === 'paused') expect(s.until.getTime()).toBe(pausedUntil * 1000);
+    if (s.kind === 'paused') {
+      expect(s.until.getTime()).toBe(pausedUntil * 1000);
+    }
     expect(agentStatus(settings({ pausedUntil: Math.floor(now.getTime() / 1000) - 1 }), [lane()], [], now).kind).toBe('ready');
   });
   it('offHours across midnight', () => {
@@ -38,7 +40,9 @@ describe('agentStatus', () => {
   it('working lists running runs', () => {
     const s = agentStatus(settings(), [lane()], [run('running'), run('failed')], at(12));
     expect(s.kind).toBe('working');
-    if (s.kind === 'working') expect(s.runs).toHaveLength(1);
+    if (s.kind === 'working') {
+      expect(s.runs).toHaveLength(1);
+    }
   });
   it('ready otherwise', () => {
     expect(agentStatus(settings(), [lane()], [run('succeeded')], at(12))).toEqual({ kind: 'ready' });

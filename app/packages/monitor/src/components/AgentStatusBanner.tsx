@@ -39,7 +39,9 @@ export function AgentStatusBanner(): ReactElement | null {
     mutationFn: () => api.saveSettings({ enabled: true }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['settings'] }),
   });
-  if (!settings.data || !lanes.data || !runs.data) return <ErrorText error={settings.error ?? lanes.error ?? runs.error} />;
+  if (!settings.data || !lanes.data || !runs.data) {
+    return <ErrorText error={settings.error ?? lanes.error ?? runs.error} />;
+  }
   const unconfigured = projects.data?.find((p) => !lanes.data.some((l) => l.pmProjectId === p.pmProjectId));
   const s = agentStatus(settings.data, lanes.data, runs.data, new Date(now));
 

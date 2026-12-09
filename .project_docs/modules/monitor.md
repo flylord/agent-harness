@@ -15,13 +15,22 @@ React SPA za praćenje i podešavanje harnessa. Sav tekst je na srpskom.
 
 ## Stranice
 
+Meni: Početna, Istorija rada, Podešavanja. U UI tekstu se ne koriste pojmovi "linija" i "harness"; linija je "lista za agenta".
+
 | Ruta | Stranica | Sadržaj |
 | --- | --- | --- |
-| `/` | `RunsPage` | Lista runova, osvežava se na 5 s |
+| `/` | `HomePage` | Rečenica šta agent radi, `AgentStatusBanner` (status iz `agentStatus` sa razlogom i dugmetom), kartice projekata: bez liste za agenta "Nema liste za agenta" i "Nastavi" (`AgentListForm`), inače brojevi po kolonama table. "+ Dodaj projekat" otvara `ProjectWizard` |
+| `/projects/:id` | `ProjectPage` | Tabovi Tabla i Katalog. Tabla (`classifyBoard`): Čeka agenta, Radi, Za pregled, Blokirano, svaki task u tačno jednoj koloni. Ispod: liste za agenta sa uključivanjem, izmenom i "Dodaj još jednu listu" |
+| `/runs` | `RunsPage` | Istorija rada: runovi sa projektom, osvežava se na 5 s |
 | `/runs/:id` | `RunPage` | Detalji runa (osvežava se na 3 s dok je `running`), uživo log, dugme za zaustavljanje |
-| `/lanes` | `LanesPage` | Linije: dodavanje, izmena modela, efforta i uključenosti, brisanje; liste iz PM-a |
-| `/projects` | `ProjectsPage` | Tabela projekata (`DataTable` na `@tanstack/react-table`) sa pretragom i paginacijom na klijentu, 25 po strani; klik na red ili "Novi projekat" otvara formu u `Modal`u. Postojeći projekat u `Modal`u ima tabove "Podešavanja" i "Katalog" (`ProjectCatalog.tsx`): Katalog prikazuje stranicu kataloga preko `react-markdown` i `remark-gfm`, bez frontmattera i HTML komentara. Statusne liste se biraju u `Select`u koji puni `api.pmLists` za izabrani PM projekat, bez završenih listi; stari projekat bez ID-ja dobija ih po imenu pri otvaranju forme |
-| `/settings` | `SettingsPage` | Glavni prekidač, radno vreme, pauza, blokirani taskovi sa odblokiranjem |
+| `/settings` | `SettingsPage` | Prekidač agenta, radno vreme, pauza, i blokirani taskovi čija je lista za agenta obrisana (`projectOfBlock` vraća `null`) |
+| `/lanes`, `/projects` | | Preusmeravaju na `/` |
+
+## Logika
+
+- `lib/agentStatus.ts`: `agentStatus` bira prvi važeći razlog: isključen, nema uključene liste, pauza (`pausedUntil` u sekundama), van radnog vremena, radi, spreman.
+- `lib/board.ts`: `classifyBoard` sa prednošću Radi, Blokirano, Za pregled, Čeka agenta; "sledeći" je prvi task svake liste za agenta; taskovi ručno stavljeni u listu "u radu" se ne prikazuju. `projectOfBlock` ide preko runa i linije.
+- `lib/wizard.ts`: validacija koraka čarobnjaka. Čarobnjak čuva sve na kraju: `PUT /api/projects`, pa `POST` ili `PUT /api/lanes`, jer server ne prima projekat bez statusnih listi.
 
 ## Uživo log
 
@@ -33,4 +42,4 @@ React SPA za praćenje i podešavanje harnessa. Sav tekst je na srpskom.
 
 ## Testovi
 
-`lib/useRunEvents.test.ts` (jsdom). Stranice nemaju testove.
+`lib/useRunEvents.test.ts` (jsdom), `lib/agentStatus.test.ts`, `lib/board.test.ts`, `lib/wizard.test.ts`. Stranice nemaju testove.
