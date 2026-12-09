@@ -2,7 +2,7 @@
 
 ## Odgovornost
 
-React SPA za praćenje i podešavanje harnessa. Sav tekst je na srpskom.
+React SPA za praćenje i podešavanje harnessa. Sav tekst je na engleskom.
 
 ## Ključni fajlovi
 

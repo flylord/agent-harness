@@ -35,45 +35,45 @@ export function ProjectPage(): ReactElement {
   if (!project) {
     return (
       <p className="text-sm">
-        Projekat ne postoji. <Link to="/" className={link}>Nazad na početnu</Link>
+        Project does not exist. <Link to="/" className={link}>Back to home</Link>
       </p>
     );
   }
   const projectLanes = (lanes.data ?? []).filter((l) => l.pmProjectId === id);
   const listName = (listId: number): string => lists.data?.find((l) => l.id === listId)?.name ?? `#${listId}`;
-  const agentListNames = projectLanes.map((l) => listName(l.pmTaskListId)).join(', ') || 'za agenta';
+  const agentListNames = projectLanes.map((l) => listName(l.pmTaskListId)).join(', ') || 'agent';
 
   let board: ReactElement;
   if (lists.error) {
     board = <ErrorText error={lists.error} />;
   } else if (!lists.data || !lanes.data || !runs.data || !blocks.data) {
-    board = <p className={`text-sm ${muted}`}>Učitavanje...</p>;
+    board = <p className={`text-sm ${muted}`}>Loading...</p>;
   } else {
     const b = classifyBoard(project, lists.data, lanes.data, runs.data, blocks.data);
     board = (
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <BoardColumn
-          title="Čeka agenta"
-          intro="Agent uzima odozgo, jedan po jedan po listi."
-          empty={projectLanes.length === 0 ? 'Dodaj listu za agenta ispod table.' : `Prebaci task u listu ${agentListNames} u PM-u da bi ga agent uzeo.`}
+          title="Waiting for agent"
+          intro="The agent takes tasks from the top, one at a time per list."
+          empty={projectLanes.length === 0 ? 'Add an agent list below the board.' : `Move a task to the ${agentListNames} list in the PM for the agent to pick it up.`}
           tasks={b.waiting}
         />
-        <BoardColumn title="Radi" empty="Agent trenutno ne radi na ovom projektu." tasks={b.working} render={() => <p className={`text-xs ${muted}`}>Klik na ime otvara uživo log.</p>} />
+        <BoardColumn title="Working" empty="The agent is not working on this project right now." tasks={b.working} render={() => <p className={`text-xs ${muted}`}>Click the name to open the live log.</p>} />
         <BoardColumn
-          title="Za pregled"
-          empty="Ovde stižu taskovi koje je agent završio."
+          title="In review"
+          empty="Tasks the agent has finished land here."
           tasks={b.review}
           render={(t) => t.run && <p className="font-mono text-xs">{t.run.branch}</p>}
         />
         <BoardColumn
-          title="Blokirano"
-          empty="Nema blokiranih taskova."
+          title="Blocked"
+          empty="No blocked tasks."
           tasks={b.blocked}
           render={(t) => (
             <>
               <p className="text-xs text-red-600 dark:text-red-400">{t.block?.reason}</p>
-              <button type="button" className={button} onClick={() => unblock.mutate(t.id)} disabled={unblock.isPending}>Odblokiraj</button>
-              <p className={`text-xs ${muted}`}>Agent će ga ponovo uzeti, u istom folderu i grani.</p>
+              <button type="button" className={button} onClick={() => unblock.mutate(t.id)} disabled={unblock.isPending}>Unblock</button>
+              <p className={`text-xs ${muted}`}>The agent will pick it up again, in the same folder and branch.</p>
             </>
           )}
         />
@@ -86,12 +86,12 @@ export function ProjectPage(): ReactElement {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={project.name} description={`${project.repoPath} · grana ${project.baseBranch}`}>
-        <button type="button" className={button} onClick={() => setWizard(true)}>Podešavanja projekta</button>
+      <PageHeader title={project.name} description={`${project.repoPath} · branch ${project.baseBranch}`}>
+        <button type="button" className={button} onClick={() => setWizard(true)}>Project settings</button>
       </PageHeader>
       <nav className="flex gap-2 border-b border-gray-200 dark:border-gray-800">
-        <button type="button" className={tabClass(tab === 'board')} onClick={() => setTab('board')}>Tabla</button>
-        <button type="button" className={tabClass(tab === 'catalog')} onClick={() => setTab('catalog')}>Katalog</button>
+        <button type="button" className={tabClass(tab === 'board')} onClick={() => setTab('board')}>Board</button>
+        <button type="button" className={tabClass(tab === 'catalog')} onClick={() => setTab('catalog')}>Catalog</button>
       </nav>
       {tab === 'catalog' ? (
         <ProjectCatalog pmProjectId={id} />
@@ -101,20 +101,20 @@ export function ProjectPage(): ReactElement {
           <ErrorText error={unblock.error ?? toggle.error} />
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Liste za agenta</h2>
-              <button type="button" className={button} onClick={() => setLaneForm({})}>Dodaj još jednu listu</button>
+              <h2 className="text-lg font-semibold">Agent lists</h2>
+              <button type="button" className={button} onClick={() => setLaneForm({})}>Add another list</button>
             </div>
-            <p className={`text-sm ${muted}`}>Agent uzima taskove samo iz ovih listi. Isključena lista se preskače.</p>
-            {projectLanes.length === 0 && <p className="text-sm text-amber-700 dark:text-amber-400">Nema nijedne liste. Agent u ovom projektu ništa ne uzima.</p>}
+            <p className={`text-sm ${muted}`}>The agent takes tasks only from these lists. A disabled list is skipped.</p>
+            {projectLanes.length === 0 && <p className="text-sm text-amber-700 dark:text-amber-400">No lists yet. The agent takes nothing in this project.</p>}
             {projectLanes.map((l) => (
               <div key={l.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-800 dark:bg-gray-900">
                 <span className="font-medium">{listName(l.pmTaskListId)}</span>
                 <span className={muted}>{l.model} · effort {l.effort}</span>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" className={checkbox} checked={l.enabled} onChange={() => toggle.mutate(l)} />
-                  Uključena
+                  Enabled
                 </label>
-                <button type="button" className={link} onClick={() => setLaneForm({ lane: l })}>Izmeni</button>
+                <button type="button" className={link} onClick={() => setLaneForm({ lane: l })}>Edit</button>
               </div>
             ))}
           </section>

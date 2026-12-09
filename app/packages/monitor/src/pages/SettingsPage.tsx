@@ -40,22 +40,22 @@ export function SettingsPage() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <PageHeader title="Podešavanja" description="Kada agent sme da radi." />
+      <PageHeader title="Settings" description="When the agent is allowed to work." />
       <Loading query={settings} />
       {s && (
         <Card title="Agent">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input className={checkbox} type="checkbox" checked={s.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ enabled: e.target.checked })} />
-            Agent uključen
+            Agent on
           </label>
-          <p className={`-mt-2 text-xs ${muted}`}>Isključen: agent ne uzima nijedan task ni iz jednog projekta. Započeti task se završava.</p>
+          <p className={`-mt-2 text-xs ${muted}`}>Off: the agent takes no tasks from any project. A task already started is finished.</p>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-sm">
               <input className={checkbox} type="checkbox" checked={limitHours} onChange={(e) => setLimitHours(e.target.checked)} />
-              Ograniči na radno vreme
+              Limit to working hours
             </label>
             <input className={input} type="time" value={start} onChange={(e) => setStart(e.target.value)} disabled={!limitHours} />
-            <span className={`text-sm ${muted}`}>do</span>
+            <span className={`text-sm ${muted}`}>to</span>
             <input className={input} type="time" value={end} onChange={(e) => setEnd(e.target.value)} disabled={!limitHours} />
             <button
               className={button}
@@ -66,12 +66,12 @@ export function SettingsPage() {
                 })
               }
             >
-              Sačuvaj radno vreme
+              Save working hours
             </button>
           </div>
-          <p className={`-mt-2 text-xs ${muted}`}>Van ovog vremena agent ne uzima nove taskove; započeti završava.</p>
+          <p className={`-mt-2 text-xs ${muted}`}>Outside these hours the agent takes no new tasks; it finishes the one already started.</p>
           <p className="text-sm">
-            <span className={muted}>Pauza zbog limita Claude naloga do:</span> {s.pausedUntil == null ? 'nema pauze' : `${formatEpochSeconds(s.pausedUntil)}${paused ? '' : ' (isteklo)'}`}
+            <span className={muted}>Paused for the Claude account limit until:</span> {s.pausedUntil == null ? 'no pause' : `${formatEpochSeconds(s.pausedUntil)}${paused ? '' : ' (expired)'}`}
           </p>
           <ErrorText error={save.error} />
         </Card>
@@ -80,15 +80,15 @@ export function SettingsPage() {
       <section className="flex flex-col gap-3">
         {orphans.length > 0 && (
           <>
-            <h2 className="text-lg font-semibold">Blokirani taskovi bez projekta</h2>
-            <p className={`text-sm ${muted}`}>Lista za agenta iz koje su ovi taskovi uzeti je obrisana. Ostali blokirani taskovi su na strani svog projekta.</p>
+            <h2 className="text-lg font-semibold">Blocked tasks without a project</h2>
+            <p className={`text-sm ${muted}`}>The agent list these tasks were taken from was deleted. Other blocked tasks are on their project page.</p>
           <div className={tableWrap}>
             <table className={table}>
               <thead>
                 <tr>
                   <th className={th}>PM task</th>
-                  <th className={th}>Razlog</th>
-                  <th className={th}>Blokiran</th>
+                  <th className={th}>Reason</th>
+                  <th className={th}>Blocked</th>
                   <th className={th}></th>
                 </tr>
               </thead>
@@ -100,7 +100,7 @@ export function SettingsPage() {
                     <td className={td}>{formatDateTime(b.createdAt)}</td>
                     <td className={td}>
                       <button className={button} disabled={unblock.isPending} onClick={() => unblock.mutate(b.pmTaskId)}>
-                        Odblokiraj
+                        Unblock
                       </button>
                     </td>
                   </tr>

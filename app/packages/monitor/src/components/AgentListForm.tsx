@@ -20,7 +20,7 @@ export function AgentListForm({ project, lane, onClose }: { project: Project; la
   const save = useMutation({
     mutationFn: async () => {
       if (listId === null) {
-        throw new Error('Izaberi listu za agenta.');
+        throw new Error('Choose an agent list.');
       }
       const body = {
         pmProjectId: project.pmProjectId,
@@ -41,17 +41,17 @@ export function AgentListForm({ project, lane, onClose }: { project: Project; la
   });
 
   return (
-    <Modal open title={lane ? 'Izmeni listu za agenta' : 'Dodaj listu za agenta'} onClose={onClose}>
+    <Modal open title={lane ? 'Edit agent list' : 'Add agent list'} onClose={onClose}>
       <div className="space-y-5 p-6">
         <ErrorText error={lists.error} />
-        <Field label="Lista za agenta" hint={HINT_AGENT_LIST}>
-          <Select value={listId} options={options} onChange={setListId} placeholder="Izaberi listu" />
+        <Field label="Agent list" hint={HINT_AGENT_LIST}>
+          <Select value={listId} options={options} onChange={setListId} placeholder="Choose a list" />
         </Field>
         <AgentFields {...cfg} onChange={(p) => setCfg((old) => ({ ...old, ...p }))} />
         <ErrorText error={save.error} />
         <div className="flex justify-between">
-          <button type="button" className={button} onClick={onClose}>Otkaži</button>
-          <button type="button" className={primaryButton} onClick={() => save.mutate()} disabled={save.isPending}>Sačuvaj</button>
+          <button type="button" className={button} onClick={onClose}>Cancel</button>
+          <button type="button" className={primaryButton} onClick={() => save.mutate()} disabled={save.isPending}>Save</button>
         </div>
       </div>
     </Modal>

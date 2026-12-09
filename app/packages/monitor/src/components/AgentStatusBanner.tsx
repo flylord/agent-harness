@@ -8,7 +8,7 @@ import { ErrorText, link, primaryButton } from '../lib/ui';
 import { AgentListForm } from './AgentListForm';
 import { ProjectWizard } from './ProjectWizard';
 
-const time = (d: Date): string => d.toLocaleTimeString('sr-Latn-RS', { hour: '2-digit', minute: '2-digit' });
+const time = (d: Date): string => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 const TONE: Record<AgentStatus['kind'], string> = {
   disabled: 'border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/40',
@@ -49,24 +49,24 @@ export function AgentStatusBanner(): ReactElement | null {
   let action: ReactElement | null = null;
   switch (s.kind) {
     case 'disabled':
-      text = 'Agent je isključen. Ne uzima nijedan task.';
-      action = <button type="button" className={primaryButton} onClick={() => enable.mutate()} disabled={enable.isPending}>Uključi agenta</button>;
+      text = 'The agent is off. It takes no tasks.';
+      action = <button type="button" className={primaryButton} onClick={() => enable.mutate()} disabled={enable.isPending}>Turn agent on</button>;
       break;
     case 'noLanes':
-      text = 'Agent je uključen, ali nema listu iz koje uzima.';
-      action = <button type="button" className={primaryButton} onClick={() => setWizard(true)}>Podesi projekat</button>;
+      text = 'The agent is on, but has no list to take tasks from.';
+      action = <button type="button" className={primaryButton} onClick={() => setWizard(true)}>Set up project</button>;
       break;
     case 'paused':
-      text = `Pauziran do ${time(s.until)} zbog limita Claude naloga.`;
+      text = `Paused until ${time(s.until)} because of the Claude account limit.`;
       break;
     case 'offHours':
-      text = `Van radnog vremena (${s.start} do ${s.end}). Nastavlja u ${s.resumesAt}.`;
-      action = <Link to="/settings" className={link}>Promeni radno vreme</Link>;
+      text = `Outside working hours (${s.start} to ${s.end}). Resumes at ${s.resumesAt}.`;
+      action = <Link to="/settings" className={link}>Change working hours</Link>;
       break;
     case 'working':
       text = (
         <>
-          Radi na {s.runs.length} {s.runs.length === 1 ? 'tasku' : 'taska'}:{' '}
+          Working on {s.runs.length} {s.runs.length === 1 ? 'task' : 'tasks'}:{' '}
           {s.runs.map((r, i) => (
             <span key={r.id}>
               {i > 0 && ', '}
@@ -77,7 +77,7 @@ export function AgentStatusBanner(): ReactElement | null {
       );
       break;
     case 'ready':
-      text = 'Spreman. Proverava liste na svaka 2 minuta.';
+      text = 'Ready. Checks the lists every 2 minutes.';
       break;
   }
 

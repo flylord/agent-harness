@@ -55,7 +55,7 @@ export function RunPage() {
     <div>
       <p className="mb-4 text-sm">
         <Link className={link} to="/runs">
-          ← Nazad na istoriju rada
+          ← Back to run history
         </Link>
       </p>
       <Loading query={run} />
@@ -75,21 +75,21 @@ export function RunPage() {
               <dd>
                 <StatusBadge status={r.status} />
               </dd>
-              <dt className={muted}>Model i effort</dt>
+              <dt className={muted}>Model and effort</dt>
               <dd>
                 {r.model} / {r.effort}
               </dd>
               <dt className={muted}>Start</dt>
               <dd>{formatDateTime(r.startedAt)}</dd>
-              <dt className={muted}>Trajanje</dt>
+              <dt className={muted}>Duration</dt>
               <dd className="font-mono">{formatDuration(runDuration(r.startedAt, r.finishedAt, now))}</dd>
-              <dt className={muted}>Grana</dt>
+              <dt className={muted}>Branch</dt>
               <dd className="font-mono">{r.branch}</dd>
               <dt className={muted}>Worktree</dt>
               <dd className="font-mono">{r.worktreePath}</dd>
               {r.error && (
                 <>
-                  <dt className={muted}>Greška</dt>
+                  <dt className={muted}>Error</dt>
                   <dd className="text-red-700 dark:text-red-400">{r.error}</dd>
                 </>
               )}
@@ -100,13 +100,13 @@ export function RunPage() {
       )}
       <p className={`mt-6 mb-2 flex items-center gap-2 text-sm ${muted}`}>
         <span className={`size-2 rounded-full ${ended ? 'bg-gray-400' : connected ? 'animate-pulse bg-green-500' : 'bg-amber-500'}`} />
-        {ended ? 'Tok završen.' : connected ? 'Povezano, događaji stižu uživo.' : 'Povezivanje...'}
+        {ended ? 'Stream ended.' : connected ? 'Connected, events arrive live.' : 'Connecting...'}
       </p>
       <div className="max-h-[60vh] overflow-auto rounded-xl border border-gray-200 bg-white p-4 font-mono text-xs leading-relaxed shadow-sm dark:border-gray-800 dark:bg-gray-900">
-        {events.length === 0 && <span className={muted}>Nema događaja.</span>}
+        {events.length === 0 && <span className={muted}>No events.</span>}
         {events.map((e) => (
           <div key={e.seq} className={`whitespace-pre-wrap break-words ${KIND_COLOR[e.kind]}`}>
-            <span className="mr-2 text-gray-400 dark:text-gray-500">{new Date(e.ts).toLocaleTimeString('sr-Latn-RS')}</span>
+            <span className="mr-2 text-gray-400 dark:text-gray-500">{new Date(e.ts).toLocaleTimeString('en-GB')}</span>
             <span className="mr-2 uppercase">{e.kind}</span>
             {e.text}
           </div>

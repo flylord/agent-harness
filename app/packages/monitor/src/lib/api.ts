@@ -44,15 +44,15 @@ export async function request<T>(path: string, init?: { method?: string; body?: 
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
   } catch {
-    throw new Error('Server nije dostupan.');
+    throw new Error('Server is unavailable.');
   }
   if (!res.ok) {
-    let message = `Greška ${res.status}.`;
+    let message = `Error ${res.status}.`;
     try {
       const data = (await res.json()) as { error?: unknown };
       if (typeof data.error === 'string') message = data.error;
     } catch {
-      message = `Greška ${res.status}.`;
+      message = `Error ${res.status}.`;
     }
     throw new Error(message);
   }

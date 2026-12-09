@@ -99,13 +99,13 @@ export function DataTable<T extends RowData>({ columns, data, mobileCard, onRowC
       {showPagination ? (
         <div className="flex items-center justify-between gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-800">
           <button type="button" className={button} disabled={pagination.page <= 1} onClick={(): void => pagination.onPageChange(pagination.page - 1)}>
-            Prethodna
+            Previous
           </button>
           <span className={`text-sm ${muted}`}>
-            Strana {pagination.page} / {totalPages}
+            Page {pagination.page} / {totalPages}
           </span>
           <button type="button" className={button} disabled={pagination.page >= totalPages} onClick={(): void => pagination.onPageChange(pagination.page + 1)}>
-            Sledeća
+            Next
           </button>
         </div>
       ) : null}

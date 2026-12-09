@@ -19,12 +19,12 @@ function ProjectCard({ project, onSetup }: { project: Project; onSetup: () => vo
   if (!configured) {
     body = (
       <>
-        <p className="text-sm text-amber-700 dark:text-amber-400">Nema liste za agenta. Agent ovde ništa ne uzima.</p>
-        <button type="button" className={primaryButton} onClick={onSetup}>Nastavi</button>
+        <p className="text-sm text-amber-700 dark:text-amber-400">No agent list. The agent takes nothing here.</p>
+        <button type="button" className={primaryButton} onClick={onSetup}>Continue</button>
       </>
     );
   } else if (lists.error) {
-    body = <p className="text-sm text-red-600 dark:text-red-400">PM nije dostupan, taskovi se ne mogu prikazati.</p>;
+    body = <p className="text-sm text-red-600 dark:text-red-400">The PM is unavailable, tasks cannot be shown.</p>;
   } else {
     const c = lists.data && lanes.data && runs.data && blocks.data
       ? boardCounts(classifyBoard(project, lists.data, lanes.data, runs.data, blocks.data))
@@ -32,9 +32,9 @@ function ProjectCard({ project, onSetup }: { project: Project; onSetup: () => vo
     body = (
       <>
         <p className={`text-sm ${muted}`}>
-          {c ? `Čeka ${c.waiting} · Radi ${c.working} · Za pregled ${c.review} · Blokirano ${c.blocked}` : 'Učitavanje...'}
+          {c ? `Waiting ${c.waiting} · Working ${c.working} · In review ${c.review} · Blocked ${c.blocked}` : 'Loading...'}
         </p>
-        <Link to={`/projects/${project.pmProjectId}`} className={button}>Otvori</Link>
+        <Link to={`/projects/${project.pmProjectId}`} className={button}>Open</Link>
       </>
     );
   }
@@ -56,19 +56,19 @@ export function HomePage(): ReactElement {
   return (
     <div className="space-y-8">
       <p className="max-w-3xl text-base">
-        Agent sam uzima taskove iz PM liste koju mu dodeliš, piše kod na posebnoj grani i vraća task u tvoju listu za pregled. Merge radiš ti.
+        The agent takes tasks on its own from the PM list you assign to it, writes code on a separate branch and moves the task to your review list. You do the merge.
       </p>
       <AgentStatusBanner />
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Projekti</h2>
-          <button type="button" className={primaryButton} onClick={() => setWizard(true)}>+ Dodaj projekat</button>
+          <h2 className="text-lg font-semibold">Projects</h2>
+          <button type="button" className={primaryButton} onClick={() => setWizard(true)}>+ Add project</button>
         </div>
         <Loading query={projects} />
         {projects.data?.length === 0 && (
           <Empty>
-            Dodaj prvi projekat: poveži PM projekat sa lokalnim git repoom.{' '}
-            <button type="button" className={link} onClick={() => setWizard(true)}>Dodaj projekat</button>
+            Add your first project: connect a PM project to a local git repo.{' '}
+            <button type="button" className={link} onClick={() => setWizard(true)}>Add project</button>
           </Empty>
         )}
         {projects.data?.map((p) => <ProjectCard key={p.pmProjectId} project={p} onSetup={() => setSetup(p)} />)}

@@ -45,7 +45,7 @@ export function ProjectCatalog({ pmProjectId }: { pmProjectId: number }): ReactE
   });
 
   if (page.isLoading) {
-    return <p className={`text-sm ${muted}`}>Učitavanje…</p>;
+    return <p className={`text-sm ${muted}`}>Loading...</p>;
   }
   if (page.error) {
     return <ErrorText error={page.error} />;

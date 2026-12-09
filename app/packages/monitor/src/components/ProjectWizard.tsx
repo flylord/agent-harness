@@ -76,8 +76,8 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
       try {
         await saveLane();
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'nepoznata greška';
-        throw new Error(`Projekat je sačuvan, ali lista za agenta nije: ${message}`);
+        const message = err instanceof Error ? err.message : 'unknown error';
+        throw new Error(`The project was saved, but the agent list was not: ${message}`);
       }
     },
     onSuccess: () => {
@@ -105,64 +105,64 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
 
   if (done) {
     return (
-      <Modal open title="Projekat je podešen" onClose={onClose}>
+      <Modal open title="Project is set up" onClose={onClose}>
         <div className="space-y-4 p-6 text-sm">
-          <p>Kad staviš task u listu {listName(v.agentListId)}, agent ga uzima u roku od 2 minuta.</p>
+          <p>When you put a task in the {listName(v.agentListId)} list, the agent picks it up within 2 minutes.</p>
           {settings.data && !settings.data.enabled && (
             <div className="space-y-2">
-              <p>Agent je sada isključen i ne uzima nijedan task.</p>
+              <p>The agent is currently off and takes no tasks.</p>
               <button type="button" className={primaryButton} onClick={() => enable.mutate()} disabled={enable.isPending || enable.isSuccess}>
-                {enable.isSuccess ? 'Agent je uključen' : 'Uključi agenta'}
+                {enable.isSuccess ? 'Agent is on' : 'Turn agent on'}
               </button>
               <ErrorText error={enable.error} />
             </div>
           )}
-          <button type="button" className={button} onClick={onClose}>Zatvori</button>
+          <button type="button" className={button} onClick={onClose}>Close</button>
         </div>
       </Modal>
     );
   }
 
   return (
-    <Modal open title={project ? `Podešavanja projekta ${project.name}` : 'Novi projekat'} onClose={onClose}>
+    <Modal open title={project ? `Project settings: ${project.name}` : 'New project'} onClose={onClose}>
       <div className="space-y-5 p-6">
-        <p className="text-xs font-semibold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">Korak {step} od 3</p>
+        <p className="text-xs font-semibold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">Step {step} of 3</p>
         {step === 1 && (
           <>
-            <Field label="PM projekat" hint="Projekat u project manageru iz kog agent uzima taskove.">
+            <Field label="PM project" hint="The project in the project manager that the agent takes tasks from.">
               <Select
                 value={v.pmProjectId ?? null}
                 options={(pmProjects.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
                 onChange={(id) => set({ pmProjectId: id ?? undefined, agentListId: undefined, inProgressListId: undefined, inReviewListId: undefined })}
-                placeholder="Izaberi projekat"
+                placeholder="Choose a project"
                 disabled={project !== undefined}
               />
             </Field>
-            <Field label="Putanja do lokalnog git repoa" hint="Agent radi u zasebnom folderu unutar ovog repoa, tvoje fajlove ne dira.">
-              <input className={`${input} font-mono`} value={v.repoPath} onChange={(e) => set({ repoPath: e.target.value })} placeholder="/home/korisnik/projects/ime" />
+            <Field label="Path to the local git repo" hint="The agent works in a separate folder inside this repo and does not touch your files.">
+              <input className={`${input} font-mono`} value={v.repoPath} onChange={(e) => set({ repoPath: e.target.value })} placeholder="/home/user/projects/name" />
             </Field>
-            <Field label="Osnovna grana" hint="Grana od koje agent pravi svoju granu za svaki task.">
+            <Field label="Base branch" hint="The branch the agent creates its own branch from for each task.">
               <input className={`${input} font-mono`} value={v.baseBranch} onChange={(e) => set({ baseBranch: e.target.value })} />
             </Field>
             <Field
-              label="Komanda provere (opciono)"
-              hint="Važi za ceo projekat. Pokreće se posle agenta. Ako padne, task se vraća i blokira. Prazno: bez provere, uspeh čim agent nešto izmeni."
+              label="Check command (optional)"
+              hint="Applies to the whole project. Runs after the agent. If it fails, the task is sent back and blocked. Empty: no check, success as soon as the agent changes something."
             >
-              <input className={`${input} font-mono`} value={v.checkCommand} onChange={(e) => set({ checkCommand: e.target.value })} placeholder="npr. composer test" />
+              <input className={`${input} font-mono`} value={v.checkCommand} onChange={(e) => set({ checkCommand: e.target.value })} placeholder="e.g. composer test" />
             </Field>
           </>
         )}
         {step === 2 && (
           <>
             <ErrorText error={lists.error} />
-            <Field label="Lista za agenta" hint={HINT_AGENT_LIST}>
-              <Select value={v.agentListId ?? null} options={listOptions} onChange={(id) => set({ agentListId: id ?? undefined })} placeholder="Izaberi listu" />
+            <Field label="Agent list" hint={HINT_AGENT_LIST}>
+              <Select value={v.agentListId ?? null} options={listOptions} onChange={(id) => set({ agentListId: id ?? undefined })} placeholder="Choose a list" />
             </Field>
-            <Field label="Lista dok radi" hint="Agent premešta task ovde čim počne.">
-              <Select value={v.inProgressListId ?? null} options={listOptions} onChange={(id) => set({ inProgressListId: id ?? undefined })} placeholder="Izaberi listu" />
+            <Field label="In progress list" hint="The agent moves the task here as soon as it starts.">
+              <Select value={v.inProgressListId ?? null} options={listOptions} onChange={(id) => set({ inProgressListId: id ?? undefined })} placeholder="Choose a list" />
             </Field>
-            <Field label="Lista za pregled" hint="Ovde stiže task kad agent završi; ti pregledaš granu i mergeuješ.">
-              <Select value={v.inReviewListId ?? null} options={listOptions} onChange={(id) => set({ inReviewListId: id ?? undefined })} placeholder="Izaberi listu" />
+            <Field label="Review list" hint="The task lands here when the agent finishes; you review the branch and merge it.">
+              <Select value={v.inReviewListId ?? null} options={listOptions} onChange={(id) => set({ inReviewListId: id ?? undefined })} placeholder="Choose a list" />
             </Field>
           </>
         )}
@@ -175,10 +175,10 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
         <ErrorText error={save.error} />
         <div className="flex justify-between">
           <button type="button" className={button} onClick={() => (step === 1 ? onClose() : setStep((step - 1) as Step))}>
-            {step === 1 ? 'Otkaži' : 'Nazad'}
+            {step === 1 ? 'Cancel' : 'Back'}
           </button>
           <button type="button" className={primaryButton} onClick={next} disabled={save.isPending}>
-            {step === 3 ? 'Sačuvaj' : 'Dalje'}
+            {step === 3 ? 'Save' : 'Next'}
           </button>
         </div>
       </div>

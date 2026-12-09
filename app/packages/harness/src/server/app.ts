@@ -38,7 +38,9 @@ const bad = (message: string): HttpError => new HttpError(400, message);
 type Body = Record<string, unknown>;
 
 const asBody = (raw: unknown): Body => {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw bad('Telo zahteva mora biti JSON objekat.');
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw bad('The request body must be a JSON object.');
+  }
   return raw as Body;
 };
 
@@ -46,29 +48,41 @@ const isId = (x: unknown): x is number => typeof x === 'number' && Number.isInte
 
 const text = (b: Body, field: string): string => {
   const v = b[field];
-  if (typeof v !== 'string' || v.trim() === '') throw bad(`Polje "${field}" je obavezno.`);
+  if (typeof v !== 'string' || v.trim() === '') {
+    throw bad(`Field "${field}" is required.`);
+  }
   return v.trim();
 };
 
 const id = (b: Body, field: string): number => {
   const v = b[field];
-  if (!isId(v)) throw bad(`Polje "${field}" mora biti ceo pozitivan broj.`);
+  if (!isId(v)) {
+    throw bad(`Field "${field}" must be a positive whole number.`);
+  }
   return v;
 };
 
 const paramId = (raw: string): number => {
   const n = Number(raw);
-  if (!isId(n)) throw bad('Neispravan identifikator.');
+  if (!isId(n)) {
+    throw bad('Invalid identifier.');
+  }
   return n;
 };
 
 function parseProject(raw: unknown): Project {
   const b = asBody(raw);
   const repoPath = text(b, 'repoPath');
-  if (!isAbsolute(repoPath)) throw bad('Putanja do projekta mora biti apsolutna, npr. /home/korisnik/projects/ime. Git URL nije dozvoljen.');
-  if (!existsSync(repoPath) || !statSync(repoPath).isDirectory()) throw bad('Putanja do projekta ne postoji ili nije direktorijum.');
+  if (!isAbsolute(repoPath)) {
+    throw bad('The project path must be absolute, e.g. /home/user/projects/name. A Git URL is not allowed.');
+  }
+  if (!existsSync(repoPath) || !statSync(repoPath).isDirectory()) {
+    throw bad('The project path does not exist or is not a directory.');
+  }
   const check = b.checkCommand;
-  if (check !== null && check !== undefined && typeof check !== 'string') throw bad('Polje "checkCommand" mora biti tekst ili null.');
+  if (check !== null && check !== undefined && typeof check !== 'string') {
+    throw bad('Field "checkCommand" must be text or null.');
+  }
   return {
     pmProjectId: id(b, 'pmProjectId'),
     name: text(b, 'name'),
@@ -84,9 +98,15 @@ function parseProject(raw: unknown): Project {
 
 function parseLane(raw: unknown): Omit<LaneInput, 'id'> {
   const b = asBody(raw);
-  if (!isModel(b.model)) throw bad('Model mora biti opus, sonnet ili haiku.');
-  if (!isEffort(b.effort)) throw bad('Effort mora biti low, medium, high, xhigh ili max.');
-  if (b.enabled !== undefined && typeof b.enabled !== 'boolean') throw bad('Polje "enabled" mora biti true ili false.');
+  if (!isModel(b.model)) {
+    throw bad('Model must be opus, sonnet or haiku.');
+  }
+  if (!isEffort(b.effort)) {
+    throw bad('Effort must be low, medium, high, xhigh or max.');
+  }
+  if (b.enabled !== undefined && typeof b.enabled !== 'boolean') {
+    throw bad('Field "enabled" must be true or false.');
+  }
   return {
     pmProjectId: id(b, 'pmProjectId'),
     pmTaskListId: id(b, 'pmTaskListId'),
@@ -99,10 +119,14 @@ function parseLane(raw: unknown): Omit<LaneInput, 'id'> {
 
 function parseSettings(raw: unknown): { enabled?: boolean; workingHours?: { start: string; end: string } | null } {
   const b = asBody(raw);
-  if ('pausedUntil' in b) throw bad('Polje "pausedUntil" je samo za čitanje.');
+  if ('pausedUntil' in b) {
+    throw bad('Field "pausedUntil" is read only.');
+  }
   const out: { enabled?: boolean; workingHours?: { start: string; end: string } | null } = {};
   if ('enabled' in b) {
-    if (typeof b.enabled !== 'boolean') throw bad('Polje "enabled" mora biti true ili false.');
+    if (typeof b.enabled !== 'boolean') {
+      throw bad('Field "enabled" must be true or false.');
+    }
     out.enabled = b.enabled;
   }
   if ('workingHours' in b) {
@@ -111,7 +135,7 @@ function parseSettings(raw: unknown): { enabled?: boolean; workingHours?: { star
     else {
       const o = asBody(w);
       if (typeof o.start !== 'string' || typeof o.end !== 'string' || !HHMM.test(o.start) || !HHMM.test(o.end)) {
-        throw bad('Radno vreme mora imati start i end u formatu HH:MM.');
+        throw bad('Working hours must have a start and an end in HH:MM format.');
       }
       out.workingHours = { start: o.start, end: o.end };
     }
@@ -192,11 +216,13 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.addHook('onRequest', async (req, reply) => {
     const port = currentPort();
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`, ...(deps.extraHosts ?? [])];
-    if (!hosts.includes(req.headers.host ?? '')) return reply.status(403).send({ error: 'Zabranjen host.' });
+    if (!hosts.includes(req.headers.host ?? '')) {
+      return reply.status(403).send({ error: 'Forbidden host.' });
+    }
     const origin = req.headers.origin;
     if (origin !== undefined && req.method !== 'GET' && req.method !== 'HEAD') {
       if (origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`) {
-        return reply.status(403).send({ error: 'Zabranjeno poreklo zahteva.' });
+        return reply.status(403).send({ error: 'Forbidden request origin.' });
       }
     }
   });
@@ -204,9 +230,11 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message });
     const status = (err as { statusCode?: number }).statusCode;
-    if (status && status >= 400 && status < 500) return reply.status(status).send({ error: 'Neispravan zahtev.' });
+    if (status && status >= 400 && status < 500) {
+      return reply.status(status).send({ error: 'Invalid request.' });
+    }
     app.log.error(err);
-    return reply.status(500).send({ error: 'Greška na serveru.' });
+    return reply.status(500).send({ error: 'Server error.' });
   });
 
   app.get('/api/runs', async (req) => {
@@ -216,7 +244,9 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   const requireRun = (raw: string): Run => {
     const run = store.getRun(paramId(raw));
-    if (!run) throw new HttpError(404, 'Run ne postoji.');
+    if (!run) {
+      throw new HttpError(404, 'Run does not exist.');
+    }
     return run;
   };
 
@@ -224,7 +254,9 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   app.post('/api/runs/:id/stop', async (req) => {
     const run = requireRun((req.params as { id: string }).id);
-    if (run.status !== 'running') throw new HttpError(409, 'Run nije aktivan.');
+    if (run.status !== 'running') {
+      throw new HttpError(409, 'Run is not active.');
+    }
     store.requestCancel(run.id);
     return { ok: true };
   });
@@ -237,17 +269,23 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     try {
       return await fn();
     } catch (err) {
-      throw new HttpError(502, `PM nije dostupan: ${err instanceof Error ? err.message : String(err)}`);
+      throw new HttpError(502, `PM is unavailable: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
   const withStatusLists = async (p: Project): Promise<Project> => {
-    if (p.inProgressListId === p.inReviewListId) throw bad('Liste In Progress i In Review moraju biti različite.');
+    if (p.inProgressListId === p.inReviewListId) {
+      throw bad('The In Progress and In Review lists must be different.');
+    }
     const lists = await pmCall(() => pm.listTaskLists(p.pmProjectId));
     const pick = (listId: number | null, label: string): string => {
       const list = lists.find((l) => l.id === listId);
-      if (!list) throw bad(`Lista ${label} ne postoji u PM projektu.`);
-      if (list.finishedTask) throw bad(`Lista "${list.name}" je lista završenih taskova i ne može biti lista ${label}.`);
+      if (!list) {
+        throw bad(`The ${label} list does not exist in the PM project.`);
+      }
+      if (list.finishedTask) {
+        throw bad(`List "${list.name}" is the finished tasks list and cannot be the ${label} list.`);
+      }
       return list.name;
     };
     return { ...p, inProgressListName: pick(p.inProgressListId, 'In Progress'), inReviewListName: pick(p.inReviewListId, 'In Review') };
@@ -258,7 +296,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const project = store.getProject(Number((req.params as { id: string }).id));
     const page = project && deps.catalogDir ? findCatalogPage(deps.catalogDir, project.repoPath) : null;
     if (page === null) {
-      throw new HttpError(404, 'Projekat nije u katalogu.');
+      throw new HttpError(404, 'Project is not in the catalog.');
     }
     return page;
   });
@@ -273,12 +311,14 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   const validateLane = async (lane: Omit<LaneInput, 'id'>): Promise<void> => {
     const project = store.getProject(lane.pmProjectId);
-    if (!project) throw bad('Projekat ove liste za agenta nije podešen.');
+    if (!project) {
+      throw bad('The project for this agent list is not set up.');
+    }
   };
 
   const ensureFreeList = (pmTaskListId: number, selfId: number | null): void => {
     if (store.listLanes().some((l) => l.pmTaskListId === pmTaskListId && l.id !== selfId)) {
-      throw new HttpError(409, 'Ova lista je već lista za agenta.');
+      throw new HttpError(409, 'This list is already an agent list.');
     }
   };
 
@@ -292,7 +332,9 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.put('/api/lanes/:id', async (req) => {
     const laneId = paramId((req.params as { id: string }).id);
     const existing = store.listLanes().find((l) => l.id === laneId);
-    if (!existing) throw new HttpError(404, 'Lista za agenta ne postoji.');
+    if (!existing) {
+      throw new HttpError(404, 'Agent list does not exist.');
+    }
     const lane = parseLane({ ...existing, ...asBody(req.body) });
     await validateLane(lane);
     ensureFreeList(lane.pmTaskListId, laneId);
@@ -300,8 +342,12 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
   app.delete('/api/lanes/:id', async (req, reply) => {
     const laneId = paramId((req.params as { id: string }).id);
-    if (!store.listLanes().some((l) => l.id === laneId)) throw new HttpError(404, 'Lista za agenta ne postoji.');
-    if (store.runningRunForLane(laneId)) throw new HttpError(409, 'Agent trenutno radi na tasku iz ove liste.');
+    if (!store.listLanes().some((l) => l.id === laneId)) {
+      throw new HttpError(404, 'Agent list does not exist.');
+    }
+    if (store.runningRunForLane(laneId)) {
+      throw new HttpError(409, 'The agent is working on a task from this list right now.');
+    }
     store.deleteLane(laneId);
     return reply.status(204).send();
   });
@@ -336,11 +382,13 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   if (staticDir !== null && existsSync(staticDir)) {
     void app.register(fastifyStatic, { root: staticDir });
     app.setNotFoundHandler((req, reply) => {
-      if (req.method !== 'GET' || req.url.startsWith('/api')) return reply.status(404).send({ error: 'Ne postoji.' });
+      if (req.method !== 'GET' || req.url.startsWith('/api')) {
+        return reply.status(404).send({ error: 'Not found.' });
+      }
       return reply.sendFile('index.html');
     });
   } else {
-    app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: 'Ne postoji.' }));
+    app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: 'Not found.' }));
   }
 
   return app;

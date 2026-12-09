@@ -7,9 +7,9 @@ import { SettingsPage } from './pages/SettingsPage';
 import { useTheme } from './lib/useTheme';
 
 const links = [
-  { to: '/', label: 'Početna', end: true },
-  { to: '/runs', label: 'Istorija rada', end: false },
-  { to: '/settings', label: 'Podešavanja', end: false },
+  { to: '/', label: 'Home', end: true },
+  { to: '/runs', label: 'Run history', end: false },
+  { to: '/settings', label: 'Settings', end: false },
 ];
 
 function ThemeToggle() {
@@ -19,8 +19,8 @@ function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      title={dark ? 'Svetla tema' : 'Tamna tema'}
-      aria-label={dark ? 'Svetla tema' : 'Tamna tema'}
+      title={dark ? 'Light theme' : 'Dark theme'}
+      aria-label={dark ? 'Light theme' : 'Dark theme'}
       className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
     >
       {dark ? (
@@ -76,7 +76,7 @@ export function App() {
           <Route path="/projects" element={<Navigate to="/" replace />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<p>Stranica ne postoji.</p>} />
+          <Route path="*" element={<p>Page does not exist.</p>} />
         </Routes>
       </main>
     </div>

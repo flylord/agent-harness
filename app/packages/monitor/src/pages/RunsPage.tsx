@@ -25,19 +25,19 @@ export function RunsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Istorija rada" description="Svaki pokušaj agenta da uradi task. Klik otvara log." />
+      <PageHeader title="Run history" description="Every attempt by the agent to do a task. Click a row to open its log." />
       <Loading query={runs} />
-      {runs.data && runs.data.length === 0 && <Empty>Agent još nije radio ni na jednom tasku.</Empty>}
+      {runs.data && runs.data.length === 0 && <Empty>The agent has not worked on any task yet.</Empty>}
       {runs.data && runs.data.length > 0 && (
         <div className={tableWrap}>
           <table className={table}>
             <thead>
               <tr>
                 <th className={th}>Task</th>
-                <th className={th}>Projekat</th>
-                <th className={th}>Model i effort</th>
+                <th className={th}>Project</th>
+                <th className={th}>Model and effort</th>
                 <th className={th}>Start</th>
-                <th className={th}>Trajanje</th>
+                <th className={th}>Duration</th>
                 <th className={th}>Status</th>
               </tr>
             </thead>
@@ -55,7 +55,7 @@ export function RunsPage() {
                     )}
                     {!PM_TASK_URL && <span className={`ml-2 text-xs ${muted}`}>PM #{r.pmTaskId}</span>}
                   </td>
-                  <td className={td}>{laneProject.get(r.laneId) ?? 'obrisana lista'}</td>
+                  <td className={td}>{laneProject.get(r.laneId) ?? 'deleted list'}</td>
                   <td className={`${td} ${muted}`}>
                     {r.model} / {r.effort}
                   </td>

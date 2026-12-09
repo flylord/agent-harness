@@ -86,6 +86,8 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 }
 
 export function Loading({ query }: { query: { isLoading: boolean; error: unknown } }) {
-  if (query.isLoading) return <p className={`text-sm ${muted}`}>Učitavanje...</p>;
+  if (query.isLoading) {
+    return <p className={`text-sm ${muted}`}>Loading...</p>;
+  }
   return <ErrorText error={query.error} />;
 }

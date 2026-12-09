@@ -96,7 +96,7 @@ describe('lanes', () => {
   it('rejects a lane whose project does not exist', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, pmProjectId: 99 } });
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toContain('Projekat');
+    expect(res.json().error).toContain('project');
     expect(store.listLanes()).toEqual([]);
   });
 

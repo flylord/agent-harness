@@ -36,7 +36,7 @@ export function Select<T extends string | number>({
         anchor="bottom start"
         className="z-50 mt-1 max-h-72 w-(--input-width) overflow-auto rounded-lg border border-gray-200 bg-white p-1 text-sm shadow-lg empty:invisible dark:border-gray-700 dark:bg-gray-900"
       >
-        {filtered.length === 0 && <div className="px-3 py-2 text-gray-500 dark:text-gray-400">Nema rezultata</div>}
+        {filtered.length === 0 && <div className="px-3 py-2 text-gray-500 dark:text-gray-400">No results</div>}
         {filtered.map((o) => (
           <ComboboxOption
             key={o.value}

@@ -17,7 +17,7 @@ export function Modal({ open, title, onClose, children }: ModalProps): ReactElem
           <button
             type="button"
             onClick={onClose}
-            aria-label="Zatvori"
+            aria-label="Close"
             className="absolute top-3 right-3 inline-flex size-9 cursor-pointer items-center justify-center rounded-md text-xl text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
           >
             ×

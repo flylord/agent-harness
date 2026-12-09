@@ -28,7 +28,7 @@ export function BoardColumn({
         <article key={t.id} className="space-y-1.5 rounded-lg border border-gray-200 bg-white p-3 text-sm shadow-sm dark:border-gray-700 dark:bg-gray-800">
           <div className="flex items-start justify-between gap-2">
             <span className="font-medium">{t.run ? <Link to={`/runs/${t.run.id}`} className={link}>{t.name}</Link> : t.name}</span>
-            {t.next && <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">sledeći</span>}
+            {t.next && <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">next</span>}
           </div>
           <p className={`text-xs ${muted}`}>#{t.id}{t.listName && ` · ${t.listName}`}</p>
           {render?.(t)}
