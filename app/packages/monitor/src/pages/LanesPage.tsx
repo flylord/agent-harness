@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { EFFORTS, MODELS, type Effort, type Lane, type Model } from '@harness/shared';
 import { api, useLanes, useProjects } from '../lib/api';
+import { Select } from '../components/Select';
 import { Card, Empty, ErrorText, Field, Loading, PageHeader, checkbox, dangerButton, input, muted, primaryButton, row, table, tableWrap, td, th } from '../lib/ui';
 
 function LaneRow({ lane, projectName }: { lane: Lane; projectName: string }) {
@@ -26,18 +27,26 @@ function LaneRow({ lane, projectName }: { lane: Lane; projectName: string }) {
       <td className={`${td} ${muted}`}>{projectName}</td>
       <td className={`${td} ${muted}`}>{listName}</td>
       <td className={td}>
-        <select className={input} value={lane.model} onChange={(e) => save.mutate({ model: e.target.value as Model })}>
-          {MODELS.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
+        <Select
+          value={lane.model}
+          options={MODELS.map((m) => ({ value: m, label: m }))}
+          onChange={(v): void => {
+            if (v !== null) {
+              save.mutate({ model: v });
+            }
+          }}
+        />
       </td>
       <td className={td}>
-        <select className={input} value={lane.effort} onChange={(e) => save.mutate({ effort: e.target.value as Effort })}>
-          {EFFORTS.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
+        <Select
+          value={lane.effort}
+          options={EFFORTS.map((m) => ({ value: m, label: m }))}
+          onChange={(v): void => {
+            if (v !== null) {
+              save.mutate({ effort: v });
+            }
+          }}
+        />
       </td>
       <td className={td}>
         <input className={checkbox} type="checkbox" checked={lane.enabled} onChange={(e) => save.mutate({ enabled: e.target.checked })} />
@@ -105,47 +114,53 @@ function NewLaneForm() {
           <input className={input} value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
         <Field label="PM projekat">
-          <select
-            className={input}
-            value={projectId ?? ''}
-            onChange={(e) => {
-              setProjectId(e.target.value === '' ? null : Number(e.target.value));
+          <Select
+            value={projectId}
+            options={(pmProjects.data ?? []).map((p) => ({
+              value: p.id,
+              label: p.name,
+            }))}
+            onChange={(v): void => {
+              setProjectId(v);
               setListId(null);
             }}
-            required
-          >
-            <option value="">Izaberi projekat</option>
-            {(pmProjects.data ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            placeholder="Izaberi projekat"
+          />
         </Field>
         <Field label="Agent lista">
-          <select className={input} value={listId ?? ''} onChange={(e) => setListId(e.target.value === '' ? null : Number(e.target.value))} disabled={projectId === null} required>
-            <option value="">Izaberi listu</option>
-            {(lists.data ?? []).map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={listId}
+            options={(lists.data ?? []).map((l) => ({
+              value: l.id,
+              label: l.name,
+            }))}
+            onChange={setListId}
+            placeholder="Izaberi listu"
+            disabled={projectId === null}
+          />
         </Field>
         <div className="flex flex-col gap-4 sm:flex-row">
           <Field label="Model">
-            <select className={input} value={model} onChange={(e) => setModel(e.target.value as Model)}>
-              {MODELS.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
+            <Select
+              value={model}
+              options={MODELS.map((m) => ({ value: m, label: m }))}
+              onChange={(v): void => {
+                if (v !== null) {
+                  setModel(v);
+                }
+              }}
+            />
           </Field>
           <Field label="Effort">
-            <select className={input} value={effort} onChange={(e) => setEffort(e.target.value as Effort)}>
-              {EFFORTS.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
+            <Select
+              value={effort}
+              options={EFFORTS.map((m) => ({ value: m, label: m }))}
+              onChange={(v): void => {
+                if (v !== null) {
+                  setEffort(v);
+                }
+              }}
+            />
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm">

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Project } from '@harness/shared';
 import { api, useProjects } from '../lib/api';
+import { Select } from '../components/Select';
 import { Card, ErrorText, Field, Loading, PageHeader, SuccessText, input, primaryButton } from '../lib/ui';
 
 const EMPTY: Project = {
@@ -59,26 +60,22 @@ function ProjectForm({ initial, isNew }: { initial: Project; isNew: boolean }) {
       >
         {isNew && (
           <Field label="PM projekat">
-            <select
-              className={input}
-              value={draft.pmProjectId || ''}
-              onChange={(e) => {
-                const p = pmProjects.data?.find((x) => x.id === Number(e.target.value));
+            <Select
+              value={draft.pmProjectId || null}
+              options={(pmProjects.data ?? []).map((p) => ({
+                value: p.id,
+                label: p.name,
+              }))}
+              onChange={(v): void => {
+                const p = pmProjects.data?.find((x) => x.id === v);
                 setDraft((d) => ({
                   ...d,
                   pmProjectId: p?.id ?? 0,
                   name: p?.name ?? '',
                 }));
               }}
-              required
-            >
-              <option value="">Izaberi projekat</option>
-              {(pmProjects.data ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              placeholder="Izaberi projekat"
+            />
           </Field>
         )}
         <Field label="Putanja repozitorijuma">

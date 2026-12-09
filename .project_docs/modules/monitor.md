@@ -10,6 +10,7 @@ React SPA za praćenje i podešavanje harnessa. Sav tekst je na srpskom.
 - `app/packages/monitor/src/lib/api.ts`: `request`, objekat `api`, React Query hookovi
 - `app/packages/monitor/src/lib/useRunEvents.ts`: SSE hook, `mergeEvent`
 - `app/packages/monitor/src/pages/*.tsx`: stranice
+- `app/packages/monitor/src/components/Select.tsx`: padajući izbor sa pretragom (Headless UI `Combobox`), koristi se umesto `<select>` svuda
 - `app/packages/monitor/vite.config.ts`: build u `dist/`, dev proksi
 
 ## Stranice
