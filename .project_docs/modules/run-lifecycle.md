@@ -13,7 +13,7 @@
 
 1. Projekat linije mora postojati u bazi, inače izuzetak.
 2. `pickTask`; ako nema taska, kraj bez runa. Task se ponovo čita i mora i dalje biti u listi linije.
-3. `resolveStatusLists` nalazi ID-jeve listi "u radu" i "u pregledu" po imenu; nepostojeće ime je izuzetak pre bilo kakvog upisa.
+3. `resolveStatusLists` nalazi liste "u radu" i "u pregledu" po sačuvanom ID-ju, a po imenu samo kad ID nije sačuvan; nepostojeća lista je izuzetak pre bilo kakvog upisa.
 4. Čitaju se komentari taska, task se premešta u "u radu".
 5. `prepareWorktree`. Ako ne uspe: pravi se run, task se blokira, vraća u listu linije, ide komentar, run je `failed`.
 6. Pravi se run (`running`), emituju se harness događaji.

@@ -26,7 +26,16 @@ const projectBody = () => ({
   checkCommand: 'pnpm test',
   inProgressListName: 'In Progress',
   inReviewListName: 'In Review',
+  inProgressListId: 101,
+  inReviewListId: 102,
 });
+
+const statusLists = () => [
+  { id: 100, name: 'Agent', finishedTask: false, tasks: [] },
+  { id: 101, name: 'In Progress', finishedTask: false, tasks: [] },
+  { id: 102, name: 'In Review', finishedTask: false, tasks: [] },
+  { id: 103, name: 'Done', finishedTask: true, tasks: [] },
+];
 
 function makeRun(): Run {
   return store.createRun({
@@ -92,12 +101,7 @@ describe('lanes', () => {
   });
 
   it('rejects the In Progress and In Review lists and finished lists', async () => {
-    pm.taskLists.set(10, [
-      { id: 100, name: 'Agent', finishedTask: false, tasks: [] },
-      { id: 101, name: 'In Progress', finishedTask: false, tasks: [] },
-      { id: 102, name: 'In Review', finishedTask: false, tasks: [] },
-      { id: 103, name: 'Done', finishedTask: true, tasks: [] },
-    ]);
+    pm.taskLists.set(10, statusLists());
     for (const pmTaskListId of [101, 102, 103]) {
       const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, pmTaskListId } });
       expect(res.statusCode).toBe(400);
@@ -127,10 +131,39 @@ describe('lanes', () => {
 });
 
 describe('projects', () => {
+  beforeEach(() => pm.taskLists.set(10, statusLists()));
+
   it('saves and lists a project', async () => {
     const put = await app.inject({ method: 'PUT', url: '/api/projects', payload: projectBody() });
     expect(put.statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/projects' })).json()).toEqual([projectBody()]);
+  });
+
+  it('takes status list names from PM by id', async () => {
+    pm.taskLists.set(10, [
+      { id: 101, name: 'Radi se', finishedTask: false, tasks: [] },
+      { id: 102, name: 'Pregled', finishedTask: false, tasks: [] },
+    ]);
+    const payload = { ...projectBody(), inProgressListName: 'x', inReviewListName: 'y' };
+    const res = await app.inject({ method: 'PUT', url: '/api/projects', payload });
+    expect(res.statusCode).toBe(200);
+    expect(store.getProject(10)).toMatchObject({ inProgressListName: 'Radi se', inReviewListName: 'Pregled', inProgressListId: 101, inReviewListId: 102 });
+  });
+
+  it('rejects missing, unknown, finished, equal or lane status lists', async () => {
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', model: 'opus', effort: 'high', enabled: false });
+    const cases = [
+      { inProgressListId: undefined },
+      { inProgressListId: 999 },
+      { inReviewListId: 103 },
+      { inReviewListId: 101 },
+      { inProgressListId: 100 },
+    ];
+    for (const over of cases) {
+      const res = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), ...over } });
+      expect(res.statusCode).toBe(400);
+      expect(typeof res.json().error).toBe('string');
+    }
   });
 
   it('rejects a relative or missing repoPath', async () => {

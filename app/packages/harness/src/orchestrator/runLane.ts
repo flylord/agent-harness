@@ -34,12 +34,15 @@ export interface Deps {
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 export function resolveStatusLists(lists: PmTaskList[], project: Project): { inProgress: number; inReview: number } {
-  const find = (name: string): number => {
-    const list = lists.find((l) => l.name === name);
+  const find = (id: number | null, name: string): number => {
+    const list = id !== null ? lists.find((l) => l.id === id) : lists.find((l) => l.name === name);
     if (!list) throw new Error(`lista "${name}" ne postoji u projektu ${project.name}`);
     return list.id;
   };
-  return { inProgress: find(project.inProgressListName), inReview: find(project.inReviewListName) };
+  return {
+    inProgress: find(project.inProgressListId, project.inProgressListName),
+    inReview: find(project.inReviewListId, project.inReviewListName),
+  };
 }
 
 type Verdict =

@@ -26,6 +26,7 @@ Lokalni Node/TypeScript servis koji uzima taskove iz project managera, pokreće 
 ## Pravila
 
 - Human piše, Claude implementira prema planu, task po task.
+- Posle svake izmene koda Claude sam radi `pnpm -C app build` (kad je dirnut monitor) i `scripts/app-manager.sh restart`, pa proverava `scripts/app-manager.sh status`. Ne prepušta to Human-u.
 - Claude ne pravi grane i ne pushuje. Commit ide na master.
 - Bez komentara u kodu osim kad je neophodan, jedna linija.
 - Ponovo korišćen worktree posle odblokiranja taska zadržava nekomitovane izmene prethodnog runa.

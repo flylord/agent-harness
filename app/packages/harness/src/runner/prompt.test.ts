@@ -22,6 +22,8 @@ const project: Project = {
   checkCommand: null,
   inProgressListName: 'In Progress',
   inReviewListName: 'In Review',
+  inProgressListId: null,
+  inReviewListId: null,
 };
 
 const comments: PmComment[] = [

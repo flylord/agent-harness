@@ -13,6 +13,8 @@ export interface Project {
   checkCommand: string | null;
   inProgressListName: string;
   inReviewListName: string;
+  inProgressListId: number | null;
+  inReviewListId: number | null;
 }
 
 export interface Lane {

@@ -6,7 +6,9 @@ CREATE TABLE IF NOT EXISTS projects (
   base_branch TEXT NOT NULL,
   check_command TEXT,
   in_progress_list_name TEXT NOT NULL,
-  in_review_list_name TEXT NOT NULL
+  in_review_list_name TEXT NOT NULL,
+  in_progress_list_id INTEGER,
+  in_review_list_id INTEGER
 );
 CREATE TABLE IF NOT EXISTS lanes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -75,8 +75,10 @@ function parseProject(raw: unknown): Project {
     repoPath,
     baseBranch: text(b, 'baseBranch'),
     checkCommand: typeof check === 'string' && check.trim() !== '' ? check.trim() : null,
-    inProgressListName: text(b, 'inProgressListName'),
-    inReviewListName: text(b, 'inReviewListName'),
+    inProgressListName: '',
+    inReviewListName: '',
+    inProgressListId: id(b, 'inProgressListId'),
+    inReviewListId: id(b, 'inReviewListId'),
   };
 }
 
@@ -231,6 +233,27 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     streamRun(req, reply, deps, requireRun((req.params as { id: string }).id));
   });
 
+  const pmCall = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      throw new HttpError(502, `PM nije dostupan: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const withStatusLists = async (p: Project): Promise<Project> => {
+    if (p.inProgressListId === p.inReviewListId) throw bad('Liste In Progress i In Review moraju biti različite.');
+    const lists = await pmCall(() => pm.listTaskLists(p.pmProjectId));
+    const pick = (listId: number | null, label: string): string => {
+      const list = lists.find((l) => l.id === listId);
+      if (!list) throw bad(`Lista ${label} ne postoji u PM projektu.`);
+      if (list.finishedTask) throw bad(`Lista "${list.name}" je lista završenih taskova i ne može biti lista ${label}.`);
+      if (store.listLanes().some((l) => l.pmTaskListId === listId)) throw bad(`Lista "${list.name}" već pripada liniji.`);
+      return list.name;
+    };
+    return { ...p, inProgressListName: pick(p.inProgressListId, 'In Progress'), inReviewListName: pick(p.inReviewListId, 'In Review') };
+  };
+
   app.get('/api/projects', async () => store.listProjects());
   app.get('/api/projects/:id/catalog', async (req) => {
     const project = store.getProject(Number((req.params as { id: string }).id));
@@ -242,18 +265,12 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
   app.put('/api/projects', async (req) => {
     const list = Array.isArray(req.body) ? req.body : [req.body];
-    const projects = list.map(parseProject);
+    const parsed = list.map(parseProject);
+    const projects: Project[] = [];
+    for (const p of parsed) projects.push(await withStatusLists(p));
     for (const p of projects) store.upsertProject(p);
     return Array.isArray(req.body) ? projects : projects[0];
   });
-
-  const pmCall = async <T>(fn: () => Promise<T>): Promise<T> => {
-    try {
-      return await fn();
-    } catch (err) {
-      throw new HttpError(502, `PM nije dostupan: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
 
   const validateLane = async (lane: Omit<LaneInput, 'id'>): Promise<void> => {
     const project = store.getProject(lane.pmProjectId);
@@ -261,7 +278,8 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const lists = await pmCall(() => pm.listTaskLists(lane.pmProjectId));
     const target = lists.find((l) => l.id === lane.pmTaskListId);
     if (!target) return;
-    if (target.name === project.inProgressListName || target.name === project.inReviewListName) {
+    const isStatus = (listId: number | null, name: string): boolean => (listId !== null ? target.id === listId : target.name === name);
+    if (isStatus(project.inProgressListId, project.inProgressListName) || isStatus(project.inReviewListId, project.inReviewListName)) {
       throw bad(`Lista "${target.name}" je statusna lista projekta i ne može biti lista linije.`);
     }
     if (target.finishedTask) throw bad(`Lista "${target.name}" je lista završenih taskova i ne može biti lista linije.`);

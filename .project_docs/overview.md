@@ -6,7 +6,7 @@ Harness automatski radi taskove iz project managera (PM) uz pomoć Claude Code C
 
 ## Pojmovi
 
-- **Projekat**: PM projekat povezan sa lokalnim repoom (`repoPath`), osnovnom granom, opcionom komandom provere i imenima dve statusne liste (u radu, u pregledu).
+- **Projekat**: PM projekat povezan sa lokalnim repoom (`repoPath`), osnovnom granom, opcionom komandom provere i dve statusne liste (u radu, u pregledu), čuvanim po ID-ju i imenu.
 - **Linija (lane)**: jedna PM lista taskova iz koje harness uzima posao, sa izabranim modelom (`opus`, `sonnet`, `haiku`) i effortom (`low` do `max`). Jedna lista može imati najviše jednu liniju.
 - **Run**: jedan pokušaj rada na jednom tasku. Statusi: `running`, `succeeded`, `failed`, `canceled`, `lost`, `limited`.
 - **Blok**: task koji harness ne uzima dok ga Human ne pusti iz GUI (posle neuspeha ili restarta).

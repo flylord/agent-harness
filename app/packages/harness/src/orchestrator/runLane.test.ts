@@ -23,6 +23,8 @@ const project: Project = {
   checkCommand: 'pnpm test',
   inProgressListName: 'In Progress',
   inReviewListName: 'In Review',
+  inProgressListId: null,
+  inReviewListId: null,
 };
 const task: PmTask = { id: 7, name: 'Dodaj dugme', description: 'opis', taskListId: LANE_LIST, projectId: 10, predecessorIds: [], isFinished: false };
 
@@ -111,6 +113,12 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe('resolveStatusLists', () => {
   it('finds lists by the project names', () => {
     expect(resolveStatusLists(lists(), project)).toEqual({ inProgress: IN_PROGRESS, inReview: IN_REVIEW });
+  });
+
+  it('prefers list ids over names when set', () => {
+    const renamed = lists().map((l) => (l.id === IN_REVIEW ? { ...l, name: 'Pregled' } : l));
+    expect(resolveStatusLists(renamed, { ...project, inProgressListId: IN_PROGRESS, inReviewListId: IN_REVIEW })).toEqual({ inProgress: IN_PROGRESS, inReview: IN_REVIEW });
+    expect(() => resolveStatusLists(lists(), { ...project, inReviewListId: 999 })).toThrow('In Review');
   });
 
   it('throws naming the missing list', () => {

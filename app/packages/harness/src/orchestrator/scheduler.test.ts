@@ -18,6 +18,8 @@ const project: Project = {
   checkCommand: 'pnpm test',
   inProgressListName: 'In Progress',
   inReviewListName: 'In Review',
+  inProgressListId: null,
+  inReviewListId: null,
 };
 
 let dir: string;

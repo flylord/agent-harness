@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Project } from '@harness/shared';
 import { api, useProjects } from '../lib/api';
@@ -16,8 +16,10 @@ const EMPTY: Project = {
   repoPath: '',
   baseBranch: 'master',
   checkCommand: null,
-  inProgressListName: 'In Progress',
-  inReviewListName: 'In Review',
+  inProgressListName: '',
+  inReviewListName: '',
+  inProgressListId: null,
+  inReviewListId: null,
 };
 
 function ProjectForm({ initial, isNew, onSaved }: { initial: Project; isNew: boolean; onSaved: () => void }): ReactElement {
@@ -28,6 +30,27 @@ function ProjectForm({ initial, isNew, onSaved }: { initial: Project; isNew: boo
     enabled: isNew,
   });
   const [draft, setDraft] = useState<Project>(initial);
+  const pmLists = useQuery({
+    queryKey: ['pm-lists', draft.pmProjectId],
+    queryFn: () => api.pmLists(draft.pmProjectId),
+    enabled: draft.pmProjectId > 0,
+  });
+  const listOptions = (pmLists.data ?? []).filter((l) => !l.finishedTask).map((l) => ({ value: l.id, label: l.name }));
+  const pickList = (idKey: 'inProgressListId' | 'inReviewListId', nameKey: 'inProgressListName' | 'inReviewListName', v: number | null): void => {
+    const list = pmLists.data?.find((l) => l.id === v);
+    setDraft((d) => ({ ...d, [idKey]: list?.id ?? null, [nameKey]: list?.name ?? '' }));
+  };
+  useEffect(() => {
+    const data = pmLists.data;
+    if (!data) return;
+    const byName = (name: string): number | null => data.find((l) => !l.finishedTask && l.name === name)?.id ?? null;
+    setDraft((d) => ({
+      ...d,
+      inProgressListId: d.inProgressListId ?? byName(d.inProgressListName),
+      inReviewListId: d.inReviewListId ?? byName(d.inReviewListName),
+    }));
+  }, [pmLists.data]);
+  const listsChosen = draft.inProgressListId !== null && draft.inReviewListId !== null;
   const save = useMutation({
     mutationFn: () =>
       api.saveProject({
@@ -64,6 +87,10 @@ function ProjectForm({ initial, isNew, onSaved }: { initial: Project; isNew: boo
                   ...d,
                   pmProjectId: p?.id ?? 0,
                   name: p?.name ?? '',
+                  inProgressListId: null,
+                  inProgressListName: '',
+                  inReviewListId: null,
+                  inReviewListName: '',
                 }));
               }}
               placeholder="Izaberi projekat"
@@ -81,16 +108,28 @@ function ProjectForm({ initial, isNew, onSaved }: { initial: Project; isNew: boo
         </Field>
         <div className="flex flex-col gap-4 sm:flex-row">
           <Field label="Lista In Progress">
-            <input className={input} value={draft.inProgressListName} onChange={(e) => set('inProgressListName', e.target.value)} required />
+            <Select
+              value={draft.inProgressListId}
+              options={listOptions}
+              onChange={(v): void => pickList('inProgressListId', 'inProgressListName', v)}
+              placeholder={draft.pmProjectId > 0 ? (pmLists.isLoading ? 'Učitavanje…' : 'Izaberi listu') : 'Prvo izaberi projekat'}
+              disabled={draft.pmProjectId === 0 || pmLists.isLoading}
+            />
           </Field>
           <Field label="Lista In Review">
-            <input className={input} value={draft.inReviewListName} onChange={(e) => set('inReviewListName', e.target.value)} required />
+            <Select
+              value={draft.inReviewListId}
+              options={listOptions}
+              onChange={(v): void => pickList('inReviewListId', 'inReviewListName', v)}
+              placeholder={draft.pmProjectId > 0 ? (pmLists.isLoading ? 'Učitavanje…' : 'Izaberi listu') : 'Prvo izaberi projekat'}
+              disabled={draft.pmProjectId === 0 || pmLists.isLoading}
+            />
           </Field>
         </div>
-        <ErrorText error={isNew ? (pmProjects.error ?? save.error) : save.error} />
+        <ErrorText error={(isNew ? pmProjects.error : null) ?? pmLists.error ?? save.error} />
       </div>
       <div className="flex items-center justify-end gap-3 border-t border-gray-200 bg-gray-50 px-5 py-3 dark:border-gray-800 dark:bg-gray-900/60">
-        <button className={primaryButton} type="submit" disabled={save.isPending || (isNew && draft.pmProjectId === 0)}>
+        <button className={primaryButton} type="submit" disabled={save.isPending || draft.pmProjectId === 0 || !listsChosen}>
           Sačuvaj projekat
         </button>
       </div>

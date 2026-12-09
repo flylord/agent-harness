@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Project } from '@harness/shared';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { openStore, type Store } from './store.js';
 
 const project: Project = {
@@ -10,6 +14,8 @@ const project: Project = {
   checkCommand: null,
   inProgressListName: 'In Progress',
   inReviewListName: 'In Review',
+  inProgressListId: null,
+  inReviewListId: null,
 };
 
 let store: Store;
@@ -32,6 +38,24 @@ beforeEach(() => {
 });
 
 describe('projects', () => {
+  it('adds list id columns to an old database', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-store-'));
+    try {
+      const path = join(dir, 'db.sqlite');
+      const old = new DatabaseSync(path);
+      old.exec(`CREATE TABLE projects (pm_project_id INTEGER PRIMARY KEY, name TEXT NOT NULL, repo_path TEXT NOT NULL,
+        base_branch TEXT NOT NULL, check_command TEXT, in_progress_list_name TEXT NOT NULL, in_review_list_name TEXT NOT NULL)`);
+      old.exec(`INSERT INTO projects VALUES (1, 'P', '/repo', 'main', NULL, 'In Progress', 'In Review')`);
+      old.close();
+      const migrated = openStore(path);
+      expect(migrated.getProject(1)).toEqual(project);
+      migrated.upsertProject({ ...project, inProgressListId: 5, inReviewListId: 6 });
+      expect(migrated.getProject(1)).toMatchObject({ inProgressListId: 5, inReviewListId: 6 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('upserts and reads', () => {
     store.upsertProject(project);
     store.upsertProject({ ...project, name: 'Q', checkCommand: 'make' });
