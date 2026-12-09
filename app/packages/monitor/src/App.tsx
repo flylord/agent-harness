@@ -75,6 +75,7 @@ export function App() {
           <Route path="/lanes" element={<Navigate to="/" replace />} />
           <Route path="/projects" element={<Navigate to="/" replace />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
+          <Route path="/projects/:id/:tab" element={<ProjectPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<p>Page does not exist.</p>} />
         </Routes>

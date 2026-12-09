@@ -12,6 +12,7 @@ import { createMcpPmClient } from './pm/mcpClient.js';
 import { runClaude } from './runner/spawnClaude.js';
 import { buildServer } from './server/app.js';
 import { CatalogSync } from './catalog/sync.js';
+import { findCatalogPage } from './catalog/findPage.js';
 
 const SCHEDULER_STOP_CAP_MS = 8_000;
 const CANCEL_GRACE_MS = 6_000;
@@ -54,7 +55,7 @@ async function main(): Promise<void> {
   const scheduler = new Scheduler(deps);
   scheduler.start();
 
-  const catalogSync = new CatalogSync({ store, runClaude, claudeBin: config.claudeBin, cwd: repoRoot, projectsRoot: dirname(repoRoot), now: () => new Date() });
+  const catalogSync = new CatalogSync({ store, runClaude, claudeBin: config.claudeBin, cwd: repoRoot, projectsRoot: dirname(repoRoot), pageExists: (path) => findCatalogPage(catalogDir, path) !== null, now: () => new Date() });
 
   const server = buildServer({ store, pm, scheduler, events, staticDir, catalogDir, catalogSync, port: config.port });
   await server.listen({ host: '127.0.0.1', port: config.port });

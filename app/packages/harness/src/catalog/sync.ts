@@ -9,6 +9,7 @@ const SYSTEM_APPEND = [
   'You run unattended. Nobody will answer questions or approve proposals.',
   'Human approved in advance the update in step 4 of the project-catalog skill, under this rule:',
   'change only statements in the manual sections that are outdated by the project as it is now, add what is missing, and keep the rest of the text as Human wrote it.',
+  'Always write the page, even for a project with little or no code or documentation: then say in each section what is missing.',
   'Never run git commit or git push. Never use SSH.',
 ].join('\n');
 
@@ -32,6 +33,7 @@ export interface CatalogSyncDeps {
   claudeBin: string;
   cwd: string;
   projectsRoot: string;
+  pageExists: (repoPath: string) => boolean;
   now: () => Date;
 }
 
@@ -57,7 +59,7 @@ export class CatalogSync {
     }
     const job: CatalogJob = { pmProjectId: project.pmProjectId, status: 'running', startedAt: now().toISOString(), finishedAt: null, error: null };
     store.saveCatalogJob(job);
-    void this.run(job, basename(repo));
+    void this.run(job, basename(repo), project.repoPath);
     return job;
   }
 
@@ -65,20 +67,27 @@ export class CatalogSync {
     this.stopping = true;
   }
 
-  private async run(job: CatalogJob, folder: string): Promise<void> {
+  private async run(job: CatalogJob, folder: string, repoPath: string): Promise<void> {
     const { store, now } = this.deps;
     let error: string | null = null;
+    let lastMessage = '';
     try {
       const outcome = await this.deps.runClaude({
         bin: this.deps.claudeBin,
         cwd: this.deps.cwd,
         args: buildCatalogArgs(folder),
         timeoutMs: CATALOG_TIMEOUT_MS,
-        onEvent: () => undefined,
+        onEvent: (e) => {
+          if (e.kind === 'result' || e.kind === 'assistant') {
+            lastMessage = e.text;
+          }
+        },
         shouldCancel: () => this.stopping,
       });
       if (outcome.status !== 'succeeded') {
         error = outcome.error ?? `catalog sync ${outcome.status}`;
+      } else if (!this.deps.pageExists(repoPath)) {
+        error = `The agent finished but wrote no catalog page. Last message: ${lastMessage.trim().slice(0, 500) || 'none'}`;
       }
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);

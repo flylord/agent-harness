@@ -21,7 +21,7 @@ export function ProjectPage(): ReactElement {
   const blocks = useBlocks();
   const project = projects.data?.find((p) => p.pmProjectId === id);
   const lists = usePmLists(project ? id : undefined);
-  const [tab, setTab] = useState<'board' | 'catalog'>('board');
+  const tab: 'board' | 'catalog' = useParams().tab === 'catalog' ? 'catalog' : 'board';
   const [wizard, setWizard] = useState(false);
   const [laneForm, setLaneForm] = useState<{ lane?: Lane } | null>(null);
   const invalidate = (): void => {
@@ -144,8 +144,8 @@ export function ProjectPage(): ReactElement {
         </div>
       </PageHeader>
       <nav className="flex gap-2 border-b border-gray-200 dark:border-gray-800">
-        <button type="button" className={tabClass(tab === 'board')} onClick={() => setTab('board')}>Board</button>
-        <button type="button" className={tabClass(tab === 'catalog')} onClick={() => setTab('catalog')}>Catalog</button>
+        <Link to={`/projects/${id}`} className={tabClass(tab === 'board')}>Board</Link>
+        <Link to={`/projects/${id}/catalog`} className={tabClass(tab === 'catalog')}>Catalog</Link>
       </nav>
       {tab === 'catalog' ? (
         <ProjectCatalog pmProjectId={id} />
