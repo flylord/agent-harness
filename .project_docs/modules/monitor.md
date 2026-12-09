@@ -30,7 +30,7 @@ Meni: Početna, Istorija rada, Podešavanja. U UI tekstu se ne koriste pojmovi "
 
 - `lib/agentStatus.ts`: `agentStatus` bira prvi važeći razlog: isključen, nema uključene liste, pauza (`pausedUntil` u sekundama), van radnog vremena, radi, spreman.
 - `lib/board.ts`: `classifyBoard` sa prednošću Radi, Blokirano, Za pregled, Čeka agenta; "sledeći" je prvi task svake liste za agenta; taskovi ručno stavljeni u listu "u radu" se ne prikazuju. `projectOfBlock` ide preko runa i linije.
-- `lib/wizard.ts`: validacija koraka čarobnjaka. Čarobnjak čuva sve na kraju: `PUT /api/projects`, pa `POST` ili `PUT /api/lanes`, jer server ne prima projekat bez statusnih listi. Kad nova statusna lista preuzima staru listu za agenta, prvo se menja lista za agenta. Zamena liste za agenta i statusne liste u jednom koraku se odbija u validaciji.
+- `lib/wizard.ts`: validacija koraka čarobnjaka. Čarobnjak čuva sve na kraju: `PUT /api/projects`, pa `POST` ili `PUT /api/lanes`, jer server ne prima projekat bez statusnih listi. Lista za agenta može biti bilo koja lista projekta; u izboru je posivljena samo lista koja je već lista za agenta.
 
 ## Uživo log
 

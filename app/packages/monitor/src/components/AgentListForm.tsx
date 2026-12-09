@@ -34,7 +34,7 @@ export function AgentListForm({ project, lane, onClose }: { project: Project; la
   };
   const options = (lists.data ?? []).map((l) => {
     const n = note(l);
-    return { value: l.id, label: l.name, disabled: n !== undefined, note: n };
+    return { value: l.id, label: l.name, disabled: n === 'već lista za agenta', note: n };
   });
   const save = useMutation({
     mutationFn: async () => {

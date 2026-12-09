@@ -19,7 +19,7 @@ Greške su JSON `{ "error": "<poruka>" }`. `HttpError` nosi svoj status; ostale 
 | --- | --- | --- |
 | GET | `/api/projects` | Svi projekti |
 | GET | `/api/projects/:id/catalog` | Stranica kataloga projekta: `{ markdown, file }` iz `catalog/project_docs/project_catalog/`, uparena po liniji `**Putanja:**` jednakoj `repoPath`. `404` kad projekta ili stranice nema |
-| PUT | `/api/projects` | Upsert jednog objekta ili niza. `repoPath` mora biti apsolutan postojeći direktorijum; prazan `checkCommand` postaje `null`. `inProgressListId` i `inReviewListId` su obavezni, različiti, moraju postojati u PM projektu, ne smeju biti liste sa `finishedTask` ni liste linije; imena listi server uzima iz PM-a |
+| PUT | `/api/projects` | Upsert jednog objekta ili niza. `repoPath` mora biti apsolutan postojeći direktorijum; prazan `checkCommand` postaje `null`. `inProgressListId` i `inReviewListId` su obavezni, različiti, moraju postojati u PM projektu, ne smeju biti liste sa `finishedTask`; mogu biti i liste linija; imena listi server uzima iz PM-a |
 
 ## Linije
 
@@ -30,7 +30,7 @@ Greške su JSON `{ "error": "<poruka>" }`. `HttpError` nosi svoj status; ostale 
 | PUT | `/api/lanes/:id` | Delimična izmena (spaja se sa postojećom), ista validacija |
 | DELETE | `/api/lanes/:id` | 204; 409 ako linija ima aktivan run |
 
-Validacija linije: `model` iz `MODELS`, `effort` iz `EFFORTS`, projekat mora biti podešen, lista ne sme biti statusna lista projekta (po ID-ju, a po imenu za projekat bez ID-ja) ni lista sa `finishedTask`, i ne sme već imati liniju (409). Ako PM ne vrati listu sa tim ID-jem, provera imena se preskače. Greška PM-a daje 502.
+Validacija linije: `model` iz `MODELS`, `effort` iz `EFFORTS`, projekat mora biti podešen, i lista ne sme već imati liniju (409). Lista linije može biti bilo koja lista projekta, uključujući statusne i završne.
 
 ## PM proksi
 

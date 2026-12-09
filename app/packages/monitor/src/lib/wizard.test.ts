@@ -15,31 +15,21 @@ describe('stepErrors', () => {
     expect(stepErrors(1, v({ repoPath: 'b2b' }), lists)).toHaveLength(1);
     expect(stepErrors(1, v({}), lists)).toEqual([]);
   });
-  it('step2 rejects duplicate lists', () => {
-    expect(stepErrors(2, v({ agentListId: 1, inProgressListId: 1, inReviewListId: 3 }), lists).length).toBeGreaterThan(0);
+  it('step2 rejects equal status lists', () => {
+    expect(stepErrors(2, v({ agentListId: 1, inProgressListId: 3, inReviewListId: 3 }), lists).length).toBeGreaterThan(0);
     expect(stepErrors(2, v({ agentListId: 1, inProgressListId: 2, inReviewListId: 3 }), lists)).toEqual([]);
   });
-  it('step2 rejects finished list', () => {
-    expect(stepErrors(2, v({ agentListId: 4, inProgressListId: 2, inReviewListId: 3 }), lists).length).toBeGreaterThan(0);
+  it('step2 rejects finished status list', () => {
+    expect(stepErrors(2, v({ agentListId: 1, inProgressListId: 4, inReviewListId: 3 }), lists).length).toBeGreaterThan(0);
   });
   it('step3 has no errors with defaults', () => {
     expect(stepErrors(3, v({}), lists)).toEqual([]);
   });
 });
 
-describe('stepErrors with existing agent lists', () => {
-  it('rejects status list held by another agent list', () => {
-    const ctx = { otherAgentLists: [2], editedAgentList: undefined, currentStatusLists: [] };
-    expect(stepErrors(2, v({ agentListId: 1, inProgressListId: 2, inReviewListId: 3 }), lists, ctx)).toContain('Lista In Progress je već lista za agenta u ovom projektu.');
-  });
-  it('rejects swapping agent list with a status list in one step', () => {
-    const ctx = { otherAgentLists: [], editedAgentList: 1, currentStatusLists: [2, 3] };
-    expect(stepErrors(2, v({ agentListId: 2, inProgressListId: 1, inReviewListId: 3 }), lists, ctx)).toContain(
-      'Lista za agenta i statusna lista ne mogu se zameniti u jednom koraku. Prvo izaberi neku treću listu.',
-    );
-  });
-  it('allows keeping the same lists when editing', () => {
-    const ctx = { otherAgentLists: [], editedAgentList: 1, currentStatusLists: [2, 3] };
-    expect(stepErrors(2, v({ agentListId: 1, inProgressListId: 2, inReviewListId: 3 }), lists, ctx)).toEqual([]);
+describe('stepErrors any agent list', () => {
+  it('allows status or finished list as agent list', () => {
+    expect(stepErrors(2, v({ agentListId: 2, inProgressListId: 2, inReviewListId: 3 }), lists)).toEqual([]);
+    expect(stepErrors(2, v({ agentListId: 4, inProgressListId: 2, inReviewListId: 3 }), lists)).toEqual([]);
   });
 });

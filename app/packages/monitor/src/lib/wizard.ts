@@ -23,15 +23,7 @@ export const emptyWizard: WizardValues = {
   enabled: true,
 };
 
-export interface WizardContext {
-  otherAgentLists: number[];
-  editedAgentList: number | undefined;
-  currentStatusLists: number[];
-}
-
-const noContext: WizardContext = { otherAgentLists: [], editedAgentList: undefined, currentStatusLists: [] };
-
-export function stepErrors(step: 1 | 2 | 3, v: WizardValues, lists: PmTaskList[], ctx: WizardContext = noContext): string[] {
+export function stepErrors(step: 1 | 2 | 3, v: WizardValues, lists: PmTaskList[]): string[] {
   const errors: string[] = [];
   if (step === 1) {
     if (v.pmProjectId === undefined) {
@@ -45,24 +37,13 @@ export function stepErrors(step: 1 | 2 | 3, v: WizardValues, lists: PmTaskList[]
     }
   }
   if (step === 2) {
-    const ids = [v.agentListId, v.inProgressListId, v.inReviewListId];
-    if (ids.some((id) => id === undefined)) {
+    if (v.agentListId === undefined || v.inProgressListId === undefined || v.inReviewListId === undefined) {
       errors.push('Izaberi sve tri liste.');
-    } else if (new Set(ids).size !== 3) {
-      errors.push('Sve tri liste moraju biti različite.');
+    } else if (v.inProgressListId === v.inReviewListId) {
+      errors.push('Lista dok radi i lista za pregled moraju biti različite.');
     }
-    if (ids.some((id) => lists.find((l) => l.id === id)?.finishedTask)) {
-      errors.push('Završna lista ne može biti izabrana.');
-    }
-    for (const id of [v.inProgressListId, v.inReviewListId]) {
-      if (id !== undefined && ctx.otherAgentLists.includes(id)) {
-        errors.push(`Lista ${lists.find((l) => l.id === id)?.name ?? id} je već lista za agenta u ovom projektu.`);
-      }
-    }
-    const statusTakesOwn = ctx.editedAgentList !== undefined && [v.inProgressListId, v.inReviewListId].includes(ctx.editedAgentList);
-    const agentTakesStatus = v.agentListId !== undefined && ctx.currentStatusLists.includes(v.agentListId);
-    if (statusTakesOwn && agentTakesStatus) {
-      errors.push('Lista za agenta i statusna lista ne mogu se zameniti u jednom koraku. Prvo izaberi neku treću listu.');
+    if ([v.inProgressListId, v.inReviewListId].some((id) => lists.find((l) => l.id === id)?.finishedTask)) {
+      errors.push('Lista završenih taskova ne može biti lista dok radi ni lista za pregled.');
     }
   }
   return errors;

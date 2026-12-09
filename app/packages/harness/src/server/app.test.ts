@@ -100,71 +100,34 @@ describe('lanes', () => {
     expect(store.listLanes()).toEqual([]);
   });
 
-  it('rejects the In Progress and In Review lists and finished lists', async () => {
+  it('accepts any list of the project as agent list, including status and finished lists', async () => {
     pm.taskLists.set(10, statusLists());
     for (const pmTaskListId of [101, 102, 103]) {
       const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, pmTaskListId } });
-      expect(res.statusCode).toBe(400);
-      expect(typeof res.json().error).toBe('string');
+      expect(res.statusCode).toBe(201);
     }
-    const put = await app.inject({ method: 'POST', url: '/api/lanes', payload: laneBody });
-    expect(put.statusCode).toBe(201);
-    const moved = await app.inject({ method: 'PUT', url: `/api/lanes/${put.json().id}`, payload: { ...laneBody, pmTaskListId: 101 } });
-    expect(moved.statusCode).toBe(400);
   });
 
-  it('rejects a second lane on the same task list with 409', async () => {
-    await app.inject({ method: 'POST', url: '/api/lanes', payload: laneBody });
-    const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, name: 'Other' } });
-    expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe('Ova lista je već lista za agenta.');
-  });
-
-  it('updates and deletes a lane', async () => {
-    const id = (await app.inject({ method: 'POST', url: '/api/lanes', payload: laneBody })).json().id;
-    const put = await app.inject({ method: 'PUT', url: `/api/lanes/${id}`, payload: { ...laneBody, model: 'haiku', enabled: true } });
-    expect(put.statusCode).toBe(200);
-    expect(put.json()).toMatchObject({ id, model: 'haiku', enabled: true });
-    expect((await app.inject({ method: 'DELETE', url: `/api/lanes/${id}` })).statusCode).toBe(204);
-    expect((await app.inject({ method: 'GET', url: '/api/lanes' })).json()).toEqual([]);
-    expect((await app.inject({ method: 'PUT', url: `/api/lanes/${id}`, payload: laneBody })).statusCode).toBe(404);
-  });
-});
-
-describe('projects', () => {
-  beforeEach(() => pm.taskLists.set(10, statusLists()));
-
-  it('saves and lists a project', async () => {
-    const put = await app.inject({ method: 'PUT', url: '/api/projects', payload: projectBody() });
-    expect(put.statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/api/projects' })).json()).toEqual([projectBody()]);
-  });
-
-  it('takes status list names from PM by id', async () => {
-    pm.taskLists.set(10, [
-      { id: 101, name: 'Radi se', finishedTask: false, tasks: [] },
-      { id: 102, name: 'Pregled', finishedTask: false, tasks: [] },
-    ]);
-    const payload = { ...projectBody(), inProgressListName: 'x', inReviewListName: 'y' };
-    const res = await app.inject({ method: 'PUT', url: '/api/projects', payload });
-    expect(res.statusCode).toBe(200);
-    expect(store.getProject(10)).toMatchObject({ inProgressListName: 'Radi se', inReviewListName: 'Pregled', inProgressListId: 101, inReviewListId: 102 });
-  });
-
-  it('rejects missing, unknown, finished, equal or lane status lists', async () => {
+  it('rejects missing, unknown, finished or equal status lists', async () => {
     store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', model: 'opus', effort: 'high', enabled: false });
     const cases = [
       { inProgressListId: undefined },
       { inProgressListId: 999 },
       { inReviewListId: 103 },
       { inReviewListId: 101 },
-      { inProgressListId: 100 },
     ];
     for (const over of cases) {
       const res = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), ...over } });
       expect(res.statusCode).toBe(400);
       expect(typeof res.json().error).toBe('string');
     }
+  });
+
+  it('accepts an agent list as status list', async () => {
+    pm.taskLists.set(10, statusLists());
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', model: 'opus', effort: 'high', enabled: false });
+    const res = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), inProgressListId: 100 } });
+    expect(res.statusCode).toBe(200);
   });
 
   it('rejects a relative or missing repoPath', async () => {

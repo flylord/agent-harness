@@ -248,7 +248,6 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       const list = lists.find((l) => l.id === listId);
       if (!list) throw bad(`Lista ${label} ne postoji u PM projektu.`);
       if (list.finishedTask) throw bad(`Lista "${list.name}" je lista završenih taskova i ne može biti lista ${label}.`);
-      if (store.listLanes().some((l) => l.pmTaskListId === listId)) throw bad(`Lista "${list.name}" je lista za agenta i ne može biti statusna lista.`);
       return list.name;
     };
     return { ...p, inProgressListName: pick(p.inProgressListId, 'In Progress'), inReviewListName: pick(p.inReviewListId, 'In Review') };
@@ -275,14 +274,6 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   const validateLane = async (lane: Omit<LaneInput, 'id'>): Promise<void> => {
     const project = store.getProject(lane.pmProjectId);
     if (!project) throw bad('Projekat ove liste za agenta nije podešen.');
-    const lists = await pmCall(() => pm.listTaskLists(lane.pmProjectId));
-    const target = lists.find((l) => l.id === lane.pmTaskListId);
-    if (!target) return;
-    const isStatus = (listId: number | null, name: string): boolean => (listId !== null ? target.id === listId : target.name === name);
-    if (isStatus(project.inProgressListId, project.inProgressListName) || isStatus(project.inReviewListId, project.inReviewListName)) {
-      throw bad(`Lista "${target.name}" je statusna lista projekta i ne može biti lista za agenta.`);
-    }
-    if (target.finishedTask) throw bad(`Lista "${target.name}" je lista završenih taskova i ne može biti lista za agenta.`);
   };
 
   const ensureFreeList = (pmTaskListId: number, selfId: number | null): void => {

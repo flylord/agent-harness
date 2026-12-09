@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Lane, Project } from '@harness/shared';
-import { api, useLanes, usePmLists, useSettings } from '../lib/api';
+import { api, usePmLists, useSettings } from '../lib/api';
 import { button, ErrorText, Field, input, primaryButton } from '../lib/ui';
 import { emptyWizard, stepErrors, type WizardValues } from '../lib/wizard';
 import { AgentFields, HINT_AGENT_LIST } from './AgentFields';
@@ -35,18 +35,8 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
   const pmProjects = useQuery({ queryKey: ['pmProjects'], queryFn: api.pmProjects });
   const lists = usePmLists(v.pmProjectId);
   const settings = useSettings();
-  const lanes = useLanes();
-  const ctx = {
-    otherAgentLists: (lanes.data ?? []).filter((l) => l.pmProjectId === v.pmProjectId && l.id !== lane?.id).map((l) => l.pmTaskListId),
-    editedAgentList: lane?.pmTaskListId,
-    currentStatusLists: [project?.inProgressListId, project?.inReviewListId].filter((id): id is number => id !== null && id !== undefined),
-  };
-  const listOptions = (lists.data ?? []).map((l) => ({
-    value: l.id,
-    label: l.name,
-    disabled: l.finishedTask,
-    note: l.finishedTask ? 'lista završenih taskova' : undefined,
-  }));
+
+  const listOptions = (lists.data ?? []).map((l) => ({ value: l.id, label: l.name, note: l.finishedTask ? 'lista završenih taskova' : undefined }));
   const set = (patch: Partial<WizardValues>): void => setV((old) => ({ ...old, ...patch }));
   const listName = (id?: number): string => lists.data?.find((l) => l.id === id)?.name ?? '';
 
@@ -82,12 +72,6 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
           await api.createLane(body);
         }
       };
-      const statusTakesOwn = lane !== undefined && [v.inProgressListId, v.inReviewListId].includes(lane.pmTaskListId);
-      if (statusTakesOwn) {
-        await saveLane();
-        await saveProject();
-        return;
-      }
       await saveProject();
       try {
         await saveLane();
@@ -107,7 +91,7 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
   });
 
   const next = (): void => {
-    const e = stepErrors(step, v, lists.data ?? [], ctx);
+    const e = stepErrors(step, v, lists.data ?? []);
     setErrors(e);
     if (e.length > 0) {
       return;
