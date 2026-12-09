@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Lane, Project } from '@harness/shared';
-import { api, usePmLists, useSettings } from '../lib/api';
+import { api, useLanes, usePmLists, useSettings } from '../lib/api';
 import { button, ErrorText, Field, input, primaryButton } from '../lib/ui';
 import { emptyWizard, stepErrors, type WizardValues } from '../lib/wizard';
 import { AgentFields, HINT_AGENT_LIST } from './AgentFields';
@@ -35,26 +35,34 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
   const pmProjects = useQuery({ queryKey: ['pmProjects'], queryFn: api.pmProjects });
   const lists = usePmLists(v.pmProjectId);
   const settings = useSettings();
+  const lanes = useLanes();
+  const ctx = {
+    otherAgentLists: (lanes.data ?? []).filter((l) => l.pmProjectId === v.pmProjectId && l.id !== lane?.id).map((l) => l.pmTaskListId),
+    editedAgentList: lane?.pmTaskListId,
+    currentStatusLists: [project?.inProgressListId, project?.inReviewListId].filter((id): id is number => id !== null && id !== undefined),
+  };
   const openLists = (lists.data ?? []).filter((l) => !l.finishedTask);
   const listOptions = openLists.map((l) => ({ value: l.id, label: l.name }));
   const set = (patch: Partial<WizardValues>): void => setV((old) => ({ ...old, ...patch }));
   const listName = (id?: number): string => lists.data?.find((l) => l.id === id)?.name ?? '';
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<void> => {
       const name = pmProjects.data?.find((p) => p.id === v.pmProjectId)?.name ?? project?.name ?? '';
-      await api.saveProject({
-        pmProjectId: v.pmProjectId as number,
-        name,
-        repoPath: v.repoPath.trim(),
-        baseBranch: v.baseBranch.trim(),
-        checkCommand: v.checkCommand.trim() === '' ? null : v.checkCommand.trim(),
-        inProgressListName: '',
-        inReviewListName: '',
-        inProgressListId: v.inProgressListId as number,
-        inReviewListId: v.inReviewListId as number,
-      });
-      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      const saveProject = async (): Promise<void> => {
+        await api.saveProject({
+          pmProjectId: v.pmProjectId as number,
+          name,
+          repoPath: v.repoPath.trim(),
+          baseBranch: v.baseBranch.trim(),
+          checkCommand: v.checkCommand.trim() === '' ? null : v.checkCommand.trim(),
+          inProgressListName: '',
+          inReviewListName: '',
+          inProgressListId: v.inProgressListId as number,
+          inReviewListId: v.inReviewListId as number,
+        });
+        void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      };
       const body = {
         pmProjectId: v.pmProjectId as number,
         pmTaskListId: v.agentListId as number,
@@ -63,10 +71,25 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
         effort: v.effort,
         enabled: v.enabled,
       };
-      if (lane) {
-        await api.updateLane(lane.id, body);
-      } else {
-        await api.createLane(body);
+      const saveLane = async (): Promise<void> => {
+        if (lane) {
+          await api.updateLane(lane.id, body);
+        } else {
+          await api.createLane(body);
+        }
+      };
+      const statusTakesOwn = lane !== undefined && [v.inProgressListId, v.inReviewListId].includes(lane.pmTaskListId);
+      if (statusTakesOwn) {
+        await saveLane();
+        await saveProject();
+        return;
+      }
+      await saveProject();
+      try {
+        await saveLane();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'nepoznata greška';
+        throw new Error(`Projekat je sačuvan, ali lista za agenta nije: ${message}`);
       }
     },
     onSuccess: () => {
@@ -80,7 +103,7 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
   });
 
   const next = (): void => {
-    const e = stepErrors(step, v, lists.data ?? []);
+    const e = stepErrors(step, v, lists.data ?? [], ctx);
     setErrors(e);
     if (e.length > 0) {
       return;

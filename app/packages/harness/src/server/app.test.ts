@@ -117,6 +117,7 @@ describe('lanes', () => {
     await app.inject({ method: 'POST', url: '/api/lanes', payload: laneBody });
     const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, name: 'Other' } });
     expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe('Ova lista je već lista za agenta.');
   });
 
   it('updates and deletes a lane', async () => {

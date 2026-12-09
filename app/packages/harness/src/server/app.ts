@@ -248,7 +248,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       const list = lists.find((l) => l.id === listId);
       if (!list) throw bad(`Lista ${label} ne postoji u PM projektu.`);
       if (list.finishedTask) throw bad(`Lista "${list.name}" je lista završenih taskova i ne može biti lista ${label}.`);
-      if (store.listLanes().some((l) => l.pmTaskListId === listId)) throw bad(`Lista "${list.name}" već pripada liniji.`);
+      if (store.listLanes().some((l) => l.pmTaskListId === listId)) throw bad(`Lista "${list.name}" je lista za agenta i ne može biti statusna lista.`);
       return list.name;
     };
     return { ...p, inProgressListName: pick(p.inProgressListId, 'In Progress'), inReviewListName: pick(p.inReviewListId, 'In Review') };
@@ -274,20 +274,20 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   const validateLane = async (lane: Omit<LaneInput, 'id'>): Promise<void> => {
     const project = store.getProject(lane.pmProjectId);
-    if (!project) throw bad('Projekat ove linije nije podešen.');
+    if (!project) throw bad('Projekat ove liste za agenta nije podešen.');
     const lists = await pmCall(() => pm.listTaskLists(lane.pmProjectId));
     const target = lists.find((l) => l.id === lane.pmTaskListId);
     if (!target) return;
     const isStatus = (listId: number | null, name: string): boolean => (listId !== null ? target.id === listId : target.name === name);
     if (isStatus(project.inProgressListId, project.inProgressListName) || isStatus(project.inReviewListId, project.inReviewListName)) {
-      throw bad(`Lista "${target.name}" je statusna lista projekta i ne može biti lista linije.`);
+      throw bad(`Lista "${target.name}" je statusna lista projekta i ne može biti lista za agenta.`);
     }
-    if (target.finishedTask) throw bad(`Lista "${target.name}" je lista završenih taskova i ne može biti lista linije.`);
+    if (target.finishedTask) throw bad(`Lista "${target.name}" je lista završenih taskova i ne može biti lista za agenta.`);
   };
 
   const ensureFreeList = (pmTaskListId: number, selfId: number | null): void => {
     if (store.listLanes().some((l) => l.pmTaskListId === pmTaskListId && l.id !== selfId)) {
-      throw new HttpError(409, 'Za ovu listu već postoji linija.');
+      throw new HttpError(409, 'Ova lista je već lista za agenta.');
     }
   };
 
@@ -301,7 +301,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.put('/api/lanes/:id', async (req) => {
     const laneId = paramId((req.params as { id: string }).id);
     const existing = store.listLanes().find((l) => l.id === laneId);
-    if (!existing) throw new HttpError(404, 'Linija ne postoji.');
+    if (!existing) throw new HttpError(404, 'Lista za agenta ne postoji.');
     const lane = parseLane({ ...existing, ...asBody(req.body) });
     await validateLane(lane);
     ensureFreeList(lane.pmTaskListId, laneId);
@@ -309,8 +309,8 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
   app.delete('/api/lanes/:id', async (req, reply) => {
     const laneId = paramId((req.params as { id: string }).id);
-    if (!store.listLanes().some((l) => l.id === laneId)) throw new HttpError(404, 'Linija ne postoji.');
-    if (store.runningRunForLane(laneId)) throw new HttpError(409, 'Linija ima aktivan run.');
+    if (!store.listLanes().some((l) => l.id === laneId)) throw new HttpError(404, 'Lista za agenta ne postoji.');
+    if (store.runningRunForLane(laneId)) throw new HttpError(409, 'Agent trenutno radi na tasku iz ove liste.');
     store.deleteLane(laneId);
     return reply.status(204).send();
   });

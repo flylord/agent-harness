@@ -26,3 +26,20 @@ describe('stepErrors', () => {
     expect(stepErrors(3, v({}), lists)).toEqual([]);
   });
 });
+
+describe('stepErrors with existing agent lists', () => {
+  it('rejects status list held by another agent list', () => {
+    const ctx = { otherAgentLists: [2], editedAgentList: undefined, currentStatusLists: [] };
+    expect(stepErrors(2, v({ agentListId: 1, inProgressListId: 2, inReviewListId: 3 }), lists, ctx)).toContain('Lista In Progress je već lista za agenta u ovom projektu.');
+  });
+  it('rejects swapping agent list with a status list in one step', () => {
+    const ctx = { otherAgentLists: [], editedAgentList: 1, currentStatusLists: [2, 3] };
+    expect(stepErrors(2, v({ agentListId: 2, inProgressListId: 1, inReviewListId: 3 }), lists, ctx)).toContain(
+      'Lista za agenta i statusna lista ne mogu se zameniti u jednom koraku. Prvo izaberi neku treću listu.',
+    );
+  });
+  it('allows keeping the same lists when editing', () => {
+    const ctx = { otherAgentLists: [], editedAgentList: 1, currentStatusLists: [2, 3] };
+    expect(stepErrors(2, v({ agentListId: 1, inProgressListId: 2, inReviewListId: 3 }), lists, ctx)).toEqual([]);
+  });
+});
