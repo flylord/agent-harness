@@ -48,3 +48,7 @@ Meni: Početna, Istorija rada, Podešavanja. U UI tekstu se ne koriste pojmovi "
 ## Prekidač po projektu
 
 `components/ProjectSwitch.tsx` uključuje i isključuje agenta za jedan projekat (`PUT /api/projects/:id/enabled`). Prikazan je na stranici projekta pored "Project settings", na svakoj kartici na Home i na završnom ekranu čarobnjaka. Globalnog prekidača nema: `agentStatus(settings, projects, lanes, runs, now)` daje `disabled` kad nijedan projekat nije uključen, a `noLanes` kad nijedan uključen projekat nema uključenu listu za agenta.
+
+## Katalog projekta
+
+Tab "Catalog" (`pages/ProjectCatalog.tsx`) prikazuje stranicu iz kataloga i dugme **Sync**. Sync zove `POST /api/projects/:id/catalog/sync`; harness (`catalog/sync.ts`, `CatalogSync`) pokreće `claude -p "/project-catalog <folder>"` sa sonnet modelom, cwd je koren agent-harness repoa, timeout 15 min. Dodatni system prompt unapred odobrava korak 4 skilla: menja se samo ono što je zastarelo, ostali tekst ostaje kako ga je Human napisao. Dok posao radi, tab osvežava stanje na 3 s. Novi projekat bez stranice u katalogu dobija sync automatski pri prvom čuvanju. Harness ne komituje katalog.

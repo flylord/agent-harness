@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { Effort, Lane, Model, Project, Run, RunEvent, RunStatus } from '@harness/shared';
+import type { CatalogJob, Effort, Lane, Model, Project, Run, RunEvent, RunStatus } from '@harness/shared';
 import { SCHEMA } from './schema.js';
 
 type Row = Record<string, any>;
@@ -41,6 +41,9 @@ export interface Store {
   getSetting<T>(key: string, fallback: T): T;
   setSetting(key: string, value: unknown): void;
   setProjectEnabled(pmProjectId: number, enabled: boolean): void;
+  saveCatalogJob(job: CatalogJob): void;
+  getCatalogJob(pmProjectId: number): CatalogJob | null;
+  failRunningCatalogJobs(reason: string): void;
 }
 
 const toProject = (r: Row): Project => ({
@@ -128,6 +131,21 @@ export function openStore(path: string): Store {
            in_progress_list_id = excluded.in_progress_list_id, in_review_list_id = excluded.in_review_list_id, blocked_list_id = excluded.blocked_list_id`,
         p.pmProjectId, p.name, p.repoPath, p.baseBranch, p.checkCommand, p.inProgressListName, p.inReviewListName, p.inProgressListId, p.inReviewListId, p.blockedListId ?? null,
       );
+    },
+    saveCatalogJob(j) {
+      run(
+        `INSERT INTO catalog_jobs (pm_project_id, status, started_at, finished_at, error) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(pm_project_id) DO UPDATE SET status = excluded.status, started_at = excluded.started_at,
+           finished_at = excluded.finished_at, error = excluded.error`,
+        j.pmProjectId, j.status, j.startedAt, j.finishedAt, j.error,
+      );
+    },
+    getCatalogJob(pmProjectId) {
+      const r = one('SELECT * FROM catalog_jobs WHERE pm_project_id = ?', pmProjectId);
+      return r ? { pmProjectId: r.pm_project_id, status: r.status, startedAt: r.started_at, finishedAt: r.finished_at ?? null, error: r.error ?? null } : null;
+    },
+    failRunningCatalogJobs(reason) {
+      run(`UPDATE catalog_jobs SET status = 'failed', error = ? WHERE status = 'running'`, reason);
     },
     setProjectEnabled(pmProjectId, enabled) {
       run('UPDATE projects SET enabled = ? WHERE pm_project_id = ?', enabled ? 1 : 0, pmProjectId);

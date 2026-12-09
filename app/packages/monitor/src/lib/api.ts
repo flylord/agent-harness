@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Effort, Lane, Model, Project, Run } from '@harness/shared';
+import type { CatalogJob, Effort, Lane, Model, Project, Run } from '@harness/shared';
 
 export interface PmProject {
   id: number;
@@ -40,6 +40,15 @@ export interface LaneBody {
   enabled: boolean;
 }
 
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export async function request<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   let res: Response;
   try {
@@ -59,7 +68,7 @@ export async function request<T>(path: string, init?: { method?: string; body?: 
     } catch {
       message = `Error ${res.status}.`;
     }
-    throw new Error(message);
+    throw new ApiError(res.status, message);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -74,7 +83,18 @@ export const api = {
   updateLane: (id: number, body: Partial<LaneBody>) => request<Lane>(`/api/lanes/${id}`, { method: 'PUT', body }),
   deleteLane: (id: number) => request<void>(`/api/lanes/${id}`, { method: 'DELETE' }),
   projects: () => request<Project[]>('/api/projects'),
-  projectCatalog: (pmProjectId: number) => request<{ markdown: string; file: string }>(`/api/projects/${pmProjectId}/catalog`),
+  projectCatalog: async (pmProjectId: number): Promise<{ markdown: string; file: string } | null> => {
+    try {
+      return await request<{ markdown: string; file: string }>(`/api/projects/${pmProjectId}/catalog`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  },
+  catalogJob: (pmProjectId: number) => request<CatalogJob | null>(`/api/projects/${pmProjectId}/catalog/job`),
+  syncCatalog: (pmProjectId: number) => request<CatalogJob>(`/api/projects/${pmProjectId}/catalog/sync`, { method: 'POST' }),
   saveProject: (body: Project) => request<Project>('/api/projects', { method: 'PUT', body }),
   repoStatus: (path: string, branch: string) =>
     request<RepoStatus>(`/api/repo-status?path=${encodeURIComponent(path)}&branch=${encodeURIComponent(branch)}`),

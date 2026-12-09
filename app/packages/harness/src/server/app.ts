@@ -9,6 +9,7 @@ import type { PmClient } from '../pm/client.js';
 import { findCatalogPage } from '../catalog/findPage.js';
 import { initRepo, repoStatus } from '../git/workspace.js';
 import type { Scheduler } from '../orchestrator/scheduler.js';
+import type { CatalogSync } from '../catalog/sync.js';
 
 export interface ServerDeps {
   store: Store;
@@ -17,6 +18,7 @@ export interface ServerDeps {
   events: EventEmitter;
   staticDir: string | null;
   catalogDir?: string | null;
+  catalogSync?: Pick<CatalogSync, 'start' | 'job'> | null;
   port: number;
   extraHosts?: string[];
 }
@@ -314,8 +316,41 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const parsed = list.map(parseProject);
     const projects: Project[] = [];
     for (const p of parsed) projects.push(await withStatusLists(p));
+    const fresh = projects.filter((p) => store.getProject(p.pmProjectId) === null);
     for (const p of projects) store.upsertProject(p);
+    for (const p of fresh) {
+      if (deps.catalogSync && !(deps.catalogDir && findCatalogPage(deps.catalogDir, p.repoPath))) {
+        try {
+          deps.catalogSync.start(p);
+        } catch (err) {
+          app.log.warn(err instanceof Error ? err.message : String(err));
+        }
+      }
+    }
     return Array.isArray(req.body) ? projects : projects[0];
+  });
+
+  const knownProject = (raw: string): Project => {
+    const project = store.getProject(paramId(raw));
+    if (!project) {
+      throw new HttpError(404, 'Project is not set up.');
+    }
+    return project;
+  };
+  app.get('/api/projects/:id/catalog/job', async (req) => {
+    const project = knownProject((req.params as { id: string }).id);
+    return deps.catalogSync?.job(project.pmProjectId) ?? null;
+  });
+  app.post('/api/projects/:id/catalog/sync', async (req, reply) => {
+    const project = knownProject((req.params as { id: string }).id);
+    if (!deps.catalogSync) {
+      throw new HttpError(503, 'Catalog sync is not available.');
+    }
+    try {
+      return reply.status(202).send(deps.catalogSync.start(project));
+    } catch (err) {
+      throw new HttpError(409, err instanceof Error ? err.message : 'Catalog sync refused.');
+    }
   });
 
   app.put('/api/projects/:id/enabled', async (req) => {

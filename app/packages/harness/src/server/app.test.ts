@@ -54,8 +54,21 @@ function makeRun(): Run {
 const addEvent = (runId: number, text: string): RunEvent =>
   store.appendEvent({ runId, ts: new Date().toISOString(), kind: 'assistant', text, raw: null });
 
+let syncStarts: number[];
+let syncError: Error | null;
+const catalogSync = {
+  start: (p: { pmProjectId: number }) => {
+    if (syncError) {
+      throw syncError;
+    }
+    syncStarts.push(p.pmProjectId);
+    return { pmProjectId: p.pmProjectId, status: 'running' as const, startedAt: 'now', finishedAt: null, error: null };
+  },
+  job: (id: number) => (syncStarts.includes(id) ? { pmProjectId: id, status: 'running' as const, startedAt: 'now', finishedAt: null, error: null } : null),
+};
+
 async function build(staticDir: string | null = null, catalogDir: string | null = null): Promise<FastifyInstance> {
-  const server = buildServer({ store, pm, scheduler: { tick: async () => void ticks++ }, events, staticDir, catalogDir, port: 0, extraHosts: ['localhost:80'] });
+  const server = buildServer({ store, pm, scheduler: { tick: async () => void ticks++ }, events, staticDir, catalogDir, catalogSync, port: 0, extraHosts: ['localhost:80'] });
   await server.ready();
   return server;
 }
@@ -69,6 +82,8 @@ beforeEach(async () => {
   store.upsertProject(projectBody());
   events = new EventEmitter();
   ticks = 0;
+  syncStarts = [];
+  syncError = null;
   app = await build();
 });
 
@@ -516,5 +531,32 @@ describe('project switch', () => {
   it('rejects an unknown project and a non boolean', async () => {
     expect((await app.inject({ method: 'PUT', url: '/api/projects/99/enabled', payload: { enabled: true } })).statusCode).toBe(404);
     expect((await app.inject({ method: 'PUT', url: '/api/projects/10/enabled', payload: { enabled: 'yes' } })).statusCode).toBe(400);
+  });
+});
+
+describe('catalog sync', () => {
+  it('starts a sync and reports the job', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/projects/10/catalog/sync' });
+    expect(res.statusCode).toBe(202);
+    expect(syncStarts).toEqual([10]);
+    expect((await app.inject({ method: 'GET', url: '/api/projects/10/catalog/job' })).json().status).toBe('running');
+  });
+
+  it('returns null without a job, 404 for an unknown project and 409 when refused', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/projects/10/catalog/job' })).json()).toBeNull();
+    expect((await app.inject({ method: 'POST', url: '/api/projects/99/catalog/sync' })).statusCode).toBe(404);
+    syncError = new Error('A catalog sync is already running for this project.');
+    const refused = await app.inject({ method: 'POST', url: '/api/projects/10/catalog/sync' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error).toContain('already running');
+  });
+
+  it('starts a sync when a new project without a catalog page is saved, not on later saves', async () => {
+    pm.taskLists.set(11, statusLists());
+    const body = { ...projectBody(), pmProjectId: 11 };
+    expect((await app.inject({ method: 'PUT', url: '/api/projects', payload: body })).statusCode).toBe(200);
+    expect(syncStarts).toEqual([11]);
+    await app.inject({ method: 'PUT', url: '/api/projects', payload: body });
+    expect(syncStarts).toEqual([11]);
   });
 });

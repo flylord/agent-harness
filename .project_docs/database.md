@@ -23,6 +23,7 @@ Indeks: `runs_lane_status` na (`lane_id`, `status`). Nema stranih ključeva.
 - `cancel_requested`: 0 nema, 1 ručno (`manual`), 2 gašenje (`shutdown`).
 - `appendEvent` računa sledeći `seq` u `BEGIN IMMEDIATE` transakciji.
 - `blocks` ima jedan red po tasku; novi blok prepisuje stari (`ON CONFLICT DO UPDATE`).
+- `catalog_jobs`: `pm_project_id` (PK), `status` (`running`, `succeeded`, `failed`), `started_at`, `finished_at`, `error`. Jedan red po projektu, poslednji posao. Pri startu servisa `running` postaje `failed` sa "service restarted".
 - `settings` ključevi: `workingHours` (`{start,end}` ili null), `pausedUntil` (unix sekunde ili null).
 - Brisanje linije ne briše njene runove.
 - Ništa se automatski ne briše: runovi i događaji rastu neograničeno.

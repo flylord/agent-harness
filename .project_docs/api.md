@@ -47,6 +47,8 @@ Validacija linije: `model` iz `MODELS`, `effort` iz `EFFORTS`, projekat mora bit
 | --- | --- | --- |
 | GET | `/api/settings` | `{ workingHours, pausedUntil }` |
 | PUT | `/api/settings` | Menja `workingHours` (`HH:MM`); `pausedUntil` je samo za čitanje (400), a `enabled` se odbija (400) jer globalnog prekidača nema |
+| GET | `/api/projects/:id/catalog/job` | Poslednji posao osvežavanja kataloga za projekat (`CatalogJob`) ili null |
+| POST | `/api/projects/:id/catalog/sync` | Pokreće `CatalogSync.start` (202); 409 ako posao već radi ili projekat nije direktno u `/home/flylord/projects`. `PUT /api/projects` ga pokreće sam za novi projekat koji nema stranicu u katalogu |
 | PUT | `/api/projects/:id/enabled` | `{ enabled }` uključuje ili isključuje agenta za projekat (404 za nepoznat projekat); uključivanje odmah pokreće `scheduler.tick()` |
 | GET | `/api/blocks` | Blokirani taskovi |
 | DELETE | `/api/blocks/:pmTaskId` | Odblokira task, 204 |

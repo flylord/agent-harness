@@ -19,6 +19,14 @@ export interface Project {
   enabled?: boolean;
 }
 
+export interface CatalogJob {
+  pmProjectId: number;
+  status: 'running' | 'succeeded' | 'failed';
+  startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+}
+
 export interface Lane {
   id: number;
   pmProjectId: number;

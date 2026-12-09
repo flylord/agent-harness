@@ -11,6 +11,7 @@ import type { Deps } from './orchestrator/runLane.js';
 import { createMcpPmClient } from './pm/mcpClient.js';
 import { runClaude } from './runner/spawnClaude.js';
 import { buildServer } from './server/app.js';
+import { CatalogSync } from './catalog/sync.js';
 
 const SCHEDULER_STOP_CAP_MS = 8_000;
 const CANCEL_GRACE_MS = 6_000;
@@ -53,7 +54,9 @@ async function main(): Promise<void> {
   const scheduler = new Scheduler(deps);
   scheduler.start();
 
-  const server = buildServer({ store, pm, scheduler, events, staticDir, catalogDir, port: config.port });
+  const catalogSync = new CatalogSync({ store, runClaude, claudeBin: config.claudeBin, cwd: repoRoot, projectsRoot: dirname(repoRoot), now: () => new Date() });
+
+  const server = buildServer({ store, pm, scheduler, events, staticDir, catalogDir, catalogSync, port: config.port });
   await server.listen({ host: '127.0.0.1', port: config.port });
   console.log(`harness listening on http://127.0.0.1:${config.port}`);
 
@@ -63,6 +66,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     setTimeout(() => process.exit(0), HARD_EXIT_MS).unref();
     console.log(`${signal}: shutting down`);
+    catalogSync.stop();
     const stopped = scheduler.stop();
     await withCap(stopped, SCHEDULER_STOP_CAP_MS);
     const running = store.runningRuns();
