@@ -36,7 +36,7 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
   const lists = usePmLists(v.pmProjectId);
   const settings = useSettings();
 
-  const listOptions = (lists.data ?? []).map((l) => ({ value: l.id, label: l.name, note: l.finishedTask ? 'lista završenih taskova' : undefined }));
+  const listOptions = (lists.data ?? []).map((l) => ({ value: l.id, label: l.name }));
   const set = (patch: Partial<WizardValues>): void => setV((old) => ({ ...old, ...patch }));
   const listName = (id?: number): string => lists.data?.find((l) => l.id === id)?.name ?? '';
 

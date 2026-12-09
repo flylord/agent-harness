@@ -3,7 +3,7 @@ import { EFFORTS, MODELS, type Effort, type Model } from '@harness/shared';
 import { checkbox, Field } from '../lib/ui';
 import { Select } from './Select';
 
-export const HINT_AGENT_LIST = 'Agent uzima SVE taskove iz ove liste, redom odozgo. Preporuka: napravi u PM-u posebnu listu, npr. Agent.';
+export const HINT_AGENT_LIST = 'Agent uzima taskove iz ove liste, redom odozgo.';
 
 export function AgentFields({
   model,

@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Effort, Lane, Model, Project } from '@harness/shared';
-import { api, useLanes, usePmLists, type PmTaskList } from '../lib/api';
+import { api, usePmLists } from '../lib/api';
 import { button, ErrorText, Field, primaryButton } from '../lib/ui';
 import { AgentFields, HINT_AGENT_LIST } from './AgentFields';
 import { Modal } from './Modal';
@@ -16,26 +16,7 @@ export function AgentListForm({ project, lane, onClose }: { project: Project; la
     effort: lane?.effort ?? 'medium',
     enabled: lane?.enabled ?? true,
   });
-  const lanes = useLanes();
-  const note = (l: PmTaskList): string | undefined => {
-    if (l.finishedTask) {
-      return 'lista završenih taskova';
-    }
-    if (l.id === project.inProgressListId) {
-      return 'lista dok radi';
-    }
-    if (l.id === project.inReviewListId) {
-      return 'lista za pregled';
-    }
-    if ((lanes.data ?? []).some((x) => x.pmTaskListId === l.id && x.id !== lane?.id)) {
-      return 'već lista za agenta';
-    }
-    return undefined;
-  };
-  const options = (lists.data ?? []).map((l) => {
-    const n = note(l);
-    return { value: l.id, label: l.name, disabled: n === 'već lista za agenta', note: n };
-  });
+  const options = (lists.data ?? []).map((l) => ({ value: l.id, label: l.name }));
   const save = useMutation({
     mutationFn: async () => {
       if (listId === null) {
