@@ -1,15 +1,13 @@
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { RunsPage } from './pages/RunsPage';
 import { RunPage } from './pages/RunPage';
-import { LanesPage } from './pages/LanesPage';
-import { ProjectsPage } from './pages/ProjectsPage';
+import { HomePage } from './pages/HomePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useTheme } from './lib/useTheme';
 
 const links = [
-  { to: '/', label: 'Runovi', end: true },
-  { to: '/lanes', label: 'Linije', end: false },
-  { to: '/projects', label: 'Projekti', end: false },
+  { to: '/', label: 'Početna', end: true },
+  { to: '/runs', label: 'Istorija rada', end: false },
   { to: '/settings', label: 'Podešavanja', end: false },
 ];
 
@@ -44,8 +42,8 @@ export function App() {
       <header className="sticky top-0 z-10 border-b border-gray-200 bg-white/80 backdrop-blur dark:border-gray-800 dark:bg-gray-900/80">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
           <span className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="inline-flex size-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">AH</span>
-            Agent harness
+            <span className="inline-flex size-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">A</span>
+            Agent
           </span>
           <nav className="flex flex-1 gap-1">
             {links.map((l) => (
@@ -70,10 +68,11 @@ export function App() {
       </header>
       <main className="mx-auto max-w-6xl px-6 py-8">
         <Routes>
-          <Route path="/" element={<RunsPage />} />
+          <Route path="/" element={<HomePage />} />
+          <Route path="/runs" element={<RunsPage />} />
           <Route path="/runs/:id" element={<RunPage />} />
-          <Route path="/lanes" element={<LanesPage />} />
-          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/lanes" element={<Navigate to="/" replace />} />
+          <Route path="/projects" element={<Navigate to="/" replace />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<p>Stranica ne postoji.</p>} />
         </Routes>
