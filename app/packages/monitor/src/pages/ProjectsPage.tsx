@@ -9,7 +9,7 @@ const EMPTY: Project = {
   pmProjectId: 0,
   name: '',
   repoPath: '',
-  baseBranch: 'main',
+  baseBranch: 'master',
   checkCommand: null,
   inProgressListName: 'In Progress',
   inReviewListName: 'In Review',
