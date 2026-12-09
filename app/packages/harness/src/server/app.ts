@@ -188,7 +188,7 @@ function streamRun(req: FastifyRequest, reply: FastifyReply, deps: ServerDeps, r
       for (const e of store.eventsAfter(run.id, last)) send(e);
       raw.write('event: end\ndata: {}\n\n');
     } catch (err) {
-      console.error(`SSE tok runa ${run.id} nije uspeo: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`SSE stream for run ${run.id} failed: ${err instanceof Error ? err.message : String(err)}`);
     }
     cleanup();
     raw.end();

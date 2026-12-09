@@ -2,33 +2,35 @@ import type { Project } from '@harness/shared';
 import type { PmComment, PmTask } from '../pm/client.js';
 
 export const SYSTEM_APPEND = [
-  'Radiš bez nadzora. Niko neće odgovoriti na pitanja.',
-  'Izaberi najrazumnije tumačenje zadatka i radi dalje. Na kraju navedi pretpostavke koje si napravio.',
-  'Ne staj ranije nego što je posao gotov. Ne izmišljaj budžet vremena ili tokena.',
-  'Pravila za git: ne commituj, ne pushuj i ne koristi SSH. Commit radi harness.',
-  'Ne menjaj ništa van radnog direktorijuma.',
-  'Na kraju napiši kratak izveštaj: šta je urađeno, kako je provereno i šta nije urađeno.',
+  'You work unattended. Nobody will answer questions.',
+  'Pick the most reasonable reading of the task and keep going. At the end, list the assumptions you made.',
+  'Do not stop before the work is done. Do not invent a time or token budget.',
+  'Git rules: do not commit, do not push and do not use SSH. The commit is made for you after the run.',
+  'Do not change anything outside the working directory.',
+  'At the end, write a short report: what was done, how it was checked and what was not done.',
 ].join('\n');
 
 function formatComments(comments: PmComment[]): string {
-  if (comments.length === 0) return 'Nema komentara.';
+  if (comments.length === 0) {
+    return 'No comments.';
+  }
   return [...comments]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((c) => `Autor: ${c.author}\nDatum: ${c.createdAt}\n${c.content}`)
+    .map((c) => `Author: ${c.author}\nDate: ${c.createdAt}\n${c.content}`)
     .join('\n\n');
 }
 
 export function buildPrompt(task: PmTask, comments: PmComment[], project: Project): string {
   return [
-    `Radiš na tasku iz projektnog menadžera.`,
-    `Naslov: ${task.name}`,
-    `ID taska: ${task.id}`,
-    `Projekat: ${project.name} (ID ${project.pmProjectId})`,
-    `Grana: agent/task-${task.id}. Radiš u njenom worktree direktorijumu, a osnovna grana je ${project.baseBranch}.`,
-    `Dokumenti projekta mogu da se čitaju preko pm MCP alata.`,
-    `Opis taska:`,
-    task.description?.trim() ? task.description : 'Nema opisa.',
-    `Komentari, od najstarijeg do najnovijeg:`,
+    `You are working on a task from the project manager.`,
+    `Title: ${task.name}`,
+    `Task ID: ${task.id}`,
+    `Project: ${project.name} (ID ${project.pmProjectId})`,
+    `Branch: agent/task-${task.id}. You work in its worktree directory, and the base branch is ${project.baseBranch}.`,
+    `Project documents can be read through the pm MCP tools.`,
+    `Task description:`,
+    task.description?.trim() ? task.description : 'No description.',
+    `Comments, oldest first:`,
     formatComments(comments),
   ].join('\n\n');
 }

@@ -55,14 +55,14 @@ async function main(): Promise<void> {
 
   const server = buildServer({ store, pm, scheduler, events, staticDir, catalogDir, port: config.port });
   await server.listen({ host: '127.0.0.1', port: config.port });
-  console.log(`harness sluša na http://127.0.0.1:${config.port}`);
+  console.log(`harness listening on http://127.0.0.1:${config.port}`);
 
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
     setTimeout(() => process.exit(0), HARD_EXIT_MS).unref();
-    console.log(`${signal}: gašenje`);
+    console.log(`${signal}: shutting down`);
     const stopped = scheduler.stop();
     await withCap(stopped, SCHEDULER_STOP_CAP_MS);
     const running = store.runningRuns();

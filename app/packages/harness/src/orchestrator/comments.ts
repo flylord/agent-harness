@@ -4,15 +4,15 @@ const MAX_COMMENT = 4900;
 const MAX_SECTION = 1800;
 
 function header(run: Run): string {
-  return `Run #${run.id}, model ${run.model}, effort ${run.effort}, grana ${run.branch}.`;
+  return `Run #${run.id}, model ${run.model}, effort ${run.effort}, branch ${run.branch}.`;
 }
 
 function head(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n[skraćeno]`;
+  return text.length <= max ? text : `${text.slice(0, max)}\n[truncated]`;
 }
 
 function tail(text: string, max: number): string {
-  return text.length <= max ? text : `[skraćeno]\n${text.slice(-max)}`;
+  return text.length <= max ? text : `[truncated]\n${text.slice(-max)}`;
 }
 
 function join(parts: (string | null)[]): string {
@@ -21,44 +21,44 @@ function join(parts: (string | null)[]): string {
 
 export function successComment(run: Run, commitHash: string, checkOutput: string, agentReport: string): string {
   return join([
-    `Agent je završio task. ${header(run)}`,
+    `The agent finished the task. ${header(run)}`,
     `Commit: ${commitHash}`,
-    `Izveštaj agenta:\n${head(agentReport.trim() || 'nema izveštaja', MAX_SECTION)}`,
-    `Izlaz provere:\n${tail(checkOutput.trim() || 'prazno', MAX_SECTION)}`,
+    `Agent report:\n${head(agentReport.trim() || 'no report', MAX_SECTION)}`,
+    `Check output:\n${tail(checkOutput.trim() || 'empty', MAX_SECTION)}`,
   ]);
 }
 
 export function protectedBeforeReason(paths: string[]): string {
-  return `Agent je izmenio zaštićene fajlove Claude konfiguracije u worktree-u: ${paths.join(', ')}. Run nije pokrenut. Fajlove treba ručno očistiti pre odblokiranja.`;
+  return `The agent changed protected Claude configuration files in the worktree: ${paths.join(', ')}. The run did not start. Clean these files by hand before unblocking the task.`;
 }
 
 export function protectedAfterReason(paths: string[]): string {
-  return `Agent je izmenio zaštićene fajlove Claude konfiguracije: ${paths.join(', ')}. Izmene nisu komitovane. Worktree treba ručno očistiti pre odblokiranja.`;
+  return `The agent changed protected Claude configuration files: ${paths.join(', ')}. The changes were not committed. Clean the worktree by hand before unblocking the task.`;
 }
 
 export function protectedCommittedReason(commitHash: string, paths: string[]): string {
-  return `Commit ${commitHash} sadrži zaštićene fajlove Claude konfiguracije: ${paths.join(', ')}. Task nije premešten u review. Commit treba ručno poništiti i worktree očistiti pre odblokiranja.`;
+  return `Commit ${commitHash} contains protected Claude configuration files: ${paths.join(', ')}. The task was not moved to review. Revert the commit and clean the worktree by hand before unblocking the task.`;
 }
 
 export function failureComment(run: Run, reason: string, checkOutput: string | null): string {
   return join([
-    `Agent nije završio task. ${header(run)}`,
-    `Razlog: ${head(reason, MAX_SECTION)}`,
-    checkOutput === null ? null : `Izlaz provere:\n${tail(checkOutput.trim() || 'prazno', MAX_SECTION)}`,
-    'Task je blokiran dok se ne pusti iz GUI.',
+    `The agent did not finish the task. ${header(run)}`,
+    `Reason: ${head(reason, MAX_SECTION)}`,
+    checkOutput === null ? null : `Check output:\n${tail(checkOutput.trim() || 'empty', MAX_SECTION)}`,
+    'The task is blocked until it is released in the monitor.',
   ]);
 }
 
 export function shutdownComment(run: Run): string {
   return join([
-    `Agent je prekinut jer je harness zaustavljen. ${header(run)}`,
-    'Task nije blokiran, vraćen je u listu linije i može ponovo da se uzme.',
+    `The agent was stopped because the service shut down. ${header(run)}`,
+    'The task is not blocked. It was moved back to the agent list and can be picked up again.',
   ]);
 }
 
 export function limitComment(resetsAt: number, run: Run): string {
   return join([
-    `Agent je potrošio limit. ${header(run)}`,
-    `Sve linije pauziraju do ${new Date(resetsAt * 1000).toISOString()}. Task nije blokiran i biće ponovo uzet.`,
+    `The agent hit its usage limit. ${header(run)}`,
+    `All agent lists are paused until ${new Date(resetsAt * 1000).toISOString()}. The task is not blocked and will be picked up again.`,
   ]);
 }

@@ -51,11 +51,11 @@ describe('buildPrompt', () => {
   });
 
   it('says there are no comments when empty', () => {
-    expect(buildPrompt(task, [], project)).toContain('Nema komentara.');
+    expect(buildPrompt(task, [], project)).toContain('No comments.');
   });
 
   it('handles a null description', () => {
-    expect(buildPrompt({ ...task, description: null }, [], project)).toContain('Nema opisa.');
+    expect(buildPrompt({ ...task, description: null }, [], project)).toContain('No description.');
   });
 
   it('template text has no dashes as punctuation', () => {
@@ -67,10 +67,10 @@ describe('buildPrompt', () => {
 
 describe('SYSTEM_APPEND', () => {
   it('contains the rules and no dashes', () => {
-    expect(SYSTEM_APPEND).toContain('ne commituj');
+    expect(SYSTEM_APPEND).toContain('do not commit');
     expect(SYSTEM_APPEND).toContain('SSH');
-    expect(SYSTEM_APPEND).toContain('pretpostavk');
-    expect(SYSTEM_APPEND).toContain('izveštaj');
+    expect(SYSTEM_APPEND).toContain('assumptions');
+    expect(SYSTEM_APPEND).toContain('report');
     expect(SYSTEM_APPEND).not.toMatch(/[–—]/);
     expect(SYSTEM_APPEND).not.toContain(' - ');
   });

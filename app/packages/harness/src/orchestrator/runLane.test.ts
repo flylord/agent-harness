@@ -54,7 +54,7 @@ function deps(): Deps {
     runClaude: async (o) => {
       claudeOptions = o;
       o.onEvent({ kind: 'assistant', text: 'radim', raw: { type: 'assistant' } });
-      o.onEvent({ kind: 'result', text: 'Izveštaj: urađeno.', raw: { type: 'result' } });
+      o.onEvent({ kind: 'result', text: 'Report: done.', raw: { type: 'result' } });
       if (claudeResult instanceof Error) throw claudeResult;
       return claudeResult;
     },
@@ -143,7 +143,7 @@ describe('runLaneOnce', () => {
     expect(c).toContain('high');
     expect(c).toContain('agent/task-7');
     expect(c).toContain('abc123');
-    expect(c).toContain('Izveštaj: urađeno.');
+    expect(c).toContain('Report: done.');
     expect(c).not.toMatch(/[–—]| - /);
     expect(gitCalls).toEqual(['prepare /repo main 7', 'protected', 'protected', 'hasChanges', 'check pnpm test 600000', 'protected', 'commit agent: Dodaj dugme (#7)', 'protected']);
     expect(store.blockedTaskIds().size).toBe(0);
@@ -166,10 +166,10 @@ describe('runLaneOnce', () => {
     gitState.changes = false;
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(run?.status).toBe('failed');
-    expect(run?.error).toBe('agent nije promenio nijedan fajl');
+    expect(run?.error).toBe('the agent did not change any file');
     expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
     expect(comments()).toHaveLength(1);
-    expect(comments()[0]).toContain('agent nije promenio nijedan fajl');
+    expect(comments()[0]).toContain('the agent did not change any file');
     expect(store.blockedTaskIds()).toEqual(new Set([7]));
     expect(gitCalls).not.toContain('commit agent: Dodaj dugme (#7)');
   });
@@ -194,10 +194,10 @@ describe('runLaneOnce', () => {
     expect(run?.error).toContain('pkg/.mcp.json');
     expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
     expect(comments()).toHaveLength(1);
-    expect(comments()[0]).toContain('izmenio zaštićene fajlove Claude konfiguracije');
+    expect(comments()[0]).toContain('changed protected Claude configuration files');
     expect(comments()[0]).toContain('.claude/settings.json');
     expect(comments()[0]).toContain('pkg/.mcp.json');
-    expect(comments()[0]).toContain('nije pokrenut');
+    expect(comments()[0]).toContain('did not start');
     expect(comments()[0]).not.toContain('Human');
     expect(comments()[0]).not.toMatch(/[\u2013\u2014]| - /);
     expect(store.blockedTaskIds()).toEqual(new Set([7]));
@@ -215,8 +215,8 @@ describe('runLaneOnce', () => {
     expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
     expect(comments()).toHaveLength(1);
     expect(comments()[0]).toContain('.claude/settings.local.json');
-    expect(comments()[0]).toContain('nisu komitovane');
-    expect(comments()[0]).toContain('ručno očistiti');
+    expect(comments()[0]).toContain('were not committed');
+    expect(comments()[0]).toContain('by hand');
     expect(comments()[0]).not.toContain('Human');
     expect(comments()[0]).not.toMatch(/[\u2013\u2014]| - /);
     expect(store.blockedTaskIds()).toEqual(new Set([7]));
@@ -242,7 +242,7 @@ describe('runLaneOnce', () => {
     expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
     expect(comments()).toHaveLength(1);
     expect(comments()[0]).toContain('.mcp.json');
-    expect(comments()[0]).toContain('nije premešten u review');
+    expect(comments()[0]).toContain('was not moved to review');
     expect(comments()[0]).not.toMatch(/[\u2013\u2014]| - /);
     expect(store.blockedTaskIds()).toEqual(new Set([7]));
   });
@@ -299,7 +299,7 @@ describe('runLaneOnce', () => {
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(run?.status).toBe('canceled');
     expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
-    expect(comments()[0]).toContain('zaustavljeno ručno');
+    expect(comments()[0]).toContain('stopped by hand');
     expect(store.blockedTaskIds()).toEqual(new Set([7]));
   });
 
@@ -316,9 +316,9 @@ describe('runLaneOnce', () => {
     const run = await runLaneOnce(d, lane, new Set());
     expect(run?.status).toBe('canceled');
     expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
-    expect(comments()[0]).toContain('harness zaustavljen');
-    expect(comments()[0]).toContain('nije blokiran');
-    expect(comments()[0]).not.toContain('zaustavljeno ručno');
+    expect(comments()[0]).toContain('service shut down');
+    expect(comments()[0]).toContain('is not blocked');
+    expect(comments()[0]).not.toContain('stopped by hand');
     expect(comments()[0]).not.toContain('Human');
     expect(store.blockedTaskIds().size).toBe(0);
   });
@@ -334,15 +334,15 @@ describe('runLaneOnce', () => {
       },
     };
     await runLaneOnce(d, lane, new Set());
-    expect(comments()[0]).toContain('zaustavljeno ručno');
+    expect(comments()[0]).toContain('stopped by hand');
     expect(store.blockedTaskIds()).toEqual(new Set([7]));
   });
 
-  it('failure comment has no Human and mentions the GUI', async () => {
+  it('failure comment has no Human and mentions the monitor', async () => {
     claudeResult = outcome({ status: 'failed', error: 'puklo' });
     await runLaneOnce(deps(), lane, new Set());
     expect(comments()[0]).not.toContain('Human');
-    expect(comments()[0]).toContain('dok se ne pusti iz GUI');
+    expect(comments()[0]).toContain('released in the monitor');
   });
 
   it('finishes the run exactly once when store.block throws', async () => {
@@ -364,11 +364,11 @@ describe('runLaneOnce', () => {
   it('finishes the run when setSetting throws on a limit', async () => {
     claudeResult = outcome({ status: 'limited', resetsAt: 1_800_000_000 });
     store.setSetting = () => {
-      throw new Error('zaključano');
+      throw new Error('locked');
     };
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(run?.status).toBe('limited');
-    expect(run?.error).toContain('zaključano');
+    expect(run?.error).toContain('locked');
     expect(store.runningRuns()).toEqual([]);
   });
 

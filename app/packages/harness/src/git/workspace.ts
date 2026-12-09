@@ -34,7 +34,7 @@ async function assertToplevel(path: string): Promise<void> {
     throw gitError(err);
   }
   if ((await realpath(top)) !== (await realpath(path))) {
-    throw new Error(`${path} nije koren git repoa ili worktree-a`);
+    throw new Error(`${path} is not the root of a git repository or worktree`);
   }
 }
 
@@ -106,7 +106,9 @@ async function prepareWorktreeLocked(
   baseBranch: string,
   pmTaskId: number,
 ): Promise<{ path: string; branch: string }> {
-  if (baseBranch.startsWith('-')) throw new Error(`neispravna bazna grana: ${baseBranch}`);
+  if (baseBranch.startsWith('-')) {
+    throw new Error(`invalid base branch: ${baseBranch}`);
+  }
   await assertToplevel(repoPath);
   const branch = `agent/task-${pmTaskId}`;
   const path = join(repoPath, '.agent-worktrees', `task-${pmTaskId}`);
@@ -147,7 +149,9 @@ async function isNestedRepo(root: string, entry: string): Promise<boolean> {
 }
 
 export async function protectedChanges(path: string, baseBranch: string): Promise<string[]> {
-  if (baseBranch.startsWith('-')) throw new Error(`neispravna bazna grana: ${baseBranch}`);
+  if (baseBranch.startsWith('-')) {
+    throw new Error(`invalid base branch: ${baseBranch}`);
+  }
   await assertToplevel(path);
   const found = new Set<string>();
   const status = (await git(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored'])).split('\0');
@@ -176,7 +180,9 @@ export function runCheck(
   command: string | null,
   timeoutMs: number,
 ): Promise<{ ok: boolean; output: string }> {
-  if (command === null) return Promise.resolve({ ok: true, output: 'bez provere' });
+  if (command === null) {
+    return Promise.resolve({ ok: true, output: 'no check' });
+  }
   return new Promise((resolvePromise) => {
     const child = spawn('bash', ['-lc', command], {
       cwd: path,
@@ -206,7 +212,7 @@ export function runCheck(
       } catch {
         child.kill('SIGKILL');
       }
-      finish(false, `\ntimeout posle ${timeoutMs} ms (timeout)\n`);
+      finish(false, `\ntimed out after ${timeoutMs} ms (timeout)\n`);
     }, timeoutMs);
     child.on('error', (err) => finish(false, `\n${err.message}\n`));
     child.on('close', (code) => {

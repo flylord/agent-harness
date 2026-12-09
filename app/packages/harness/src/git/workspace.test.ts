@@ -116,7 +116,7 @@ describe('hasChanges and commitAll', () => {
 
 describe('runCheck', () => {
   it('null command means no check', async () => {
-    expect(await runCheck(repo, null, 1000)).toEqual({ ok: true, output: 'bez provere' });
+    expect(await runCheck(repo, null, 1000)).toEqual({ ok: true, output: 'no check' });
   });
 
   it('non-zero exit gives ok false', async () => {

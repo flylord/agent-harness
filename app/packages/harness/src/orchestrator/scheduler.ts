@@ -29,18 +29,18 @@ export async function recoverLostRuns(deps: Deps): Promise<number> {
   const runs = store.runningRuns();
   const lanes = store.listLanes();
   for (const run of runs) {
-    store.finishRun(run.id, 'lost', 'harness restartovan', null);
-    store.block(run.pmTaskId, run.id, 'harness restartovan');
+    store.finishRun(run.id, 'lost', 'service restarted', null);
+    store.block(run.pmTaskId, run.id, 'service restarted');
     const lane = lanes.find((l) => l.id === run.laneId);
     if (!lane) continue;
     try {
       await pm.moveTask(run.pmTaskId, lane.pmTaskListId);
       await pm.addComment(
         run.pmTaskId,
-        `Run #${run.id} je prekinut jer je harness restartovan. Task je vraćen u listu linije i blokiran dok se ne pusti iz GUI.`,
+        `Run #${run.id} was stopped because the service restarted. The task was moved back to the agent list and is blocked until it is released in the monitor.`,
       );
     } catch (err) {
-      console.error(`oporavak runa ${run.id} nije uspeo: ${message(err)}`);
+      console.error(`recovery of run ${run.id} failed: ${message(err)}`);
     }
   }
   return runs.length;
@@ -59,7 +59,7 @@ export class Scheduler {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      this.tick().catch((err) => console.error(`tick nije uspeo: ${message(err)}`));
+      this.tick().catch((err) => console.error(`tick failed: ${message(err)}`));
     }, this.intervalMs);
   }
 
@@ -84,7 +84,7 @@ export class Scheduler {
     const busy = new Set(this.deps.store.runningRuns().map((r) => r.pmTaskId));
     const promise = runLaneOnce(this.deps, lane, busy)
       .then(() => undefined)
-      .catch((err) => console.error(`linija ${lane.id} nije uspela: ${message(err)}`))
+      .catch((err) => console.error(`lane ${lane.id} failed: ${message(err)}`))
       .finally(() => this.inFlight.delete(lane.id));
     this.inFlight.set(lane.id, promise);
   }
