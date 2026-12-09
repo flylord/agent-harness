@@ -93,6 +93,7 @@ function parseProject(raw: unknown): Project {
     inReviewListName: '',
     inProgressListId: id(b, 'inProgressListId'),
     inReviewListId: id(b, 'inReviewListId'),
+    blockedListId: b.blockedListId === undefined || b.blockedListId === null ? null : id(b, 'blockedListId'),
   };
 }
 
@@ -288,6 +289,9 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       }
       return list.name;
     };
+    if (p.blockedListId !== null && p.blockedListId !== undefined && !lists.some((l) => l.id === p.blockedListId)) {
+      throw bad('The Blocked list does not exist in the PM project.');
+    }
     return { ...p, inProgressListName: pick(p.inProgressListId, 'In Progress'), inReviewListName: pick(p.inReviewListId, 'In Review') };
   };
 
@@ -374,7 +378,15 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   app.get('/api/blocks', async () => store.listBlocks());
   app.delete('/api/blocks/:pmTaskId', async (req, reply) => {
-    store.unblock(paramId((req.params as { pmTaskId: string }).pmTaskId));
+    const pmTaskId = paramId((req.params as { pmTaskId: string }).pmTaskId);
+    const block = store.listBlocks().find((b) => b.pmTaskId === pmTaskId);
+    const run = block ? store.getRun(block.runId) : null;
+    const lane = run ? store.listLanes().find((l) => l.id === run.laneId) : undefined;
+    const project = lane ? store.getProject(lane.pmProjectId) : null;
+    if (lane && project?.blockedListId) {
+      await pmCall(() => pm.moveTask(pmTaskId, lane.pmTaskListId));
+    }
+    store.unblock(pmTaskId);
     return reply.status(204).send();
   });
 

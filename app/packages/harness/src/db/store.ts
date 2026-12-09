@@ -52,6 +52,7 @@ const toProject = (r: Row): Project => ({
   inReviewListName: r.in_review_list_name,
   inProgressListId: r.in_progress_list_id ?? null,
   inReviewListId: r.in_review_list_id ?? null,
+  blockedListId: r.blocked_list_id ?? null,
 });
 
 const toLane = (r: Row): Lane => ({
@@ -94,7 +95,7 @@ export function openStore(path: string): Store {
   db.exec('PRAGMA journal_mode=WAL');
   db.exec(SCHEMA);
   const projectColumns = new Set((db.prepare('PRAGMA table_info(projects)').all() as Row[]).map((c) => c.name));
-  for (const col of ['in_progress_list_id', 'in_review_list_id']) {
+  for (const col of ['in_progress_list_id', 'in_review_list_id', 'blocked_list_id']) {
     if (!projectColumns.has(col)) db.exec(`ALTER TABLE projects ADD COLUMN ${col} INTEGER`);
   }
 
@@ -110,13 +111,13 @@ export function openStore(path: string): Store {
   return {
     upsertProject(p) {
       run(
-        `INSERT INTO projects (pm_project_id, name, repo_path, base_branch, check_command, in_progress_list_name, in_review_list_name, in_progress_list_id, in_review_list_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO projects (pm_project_id, name, repo_path, base_branch, check_command, in_progress_list_name, in_review_list_name, in_progress_list_id, in_review_list_id, blocked_list_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(pm_project_id) DO UPDATE SET name = excluded.name, repo_path = excluded.repo_path,
            base_branch = excluded.base_branch, check_command = excluded.check_command,
            in_progress_list_name = excluded.in_progress_list_name, in_review_list_name = excluded.in_review_list_name,
-           in_progress_list_id = excluded.in_progress_list_id, in_review_list_id = excluded.in_review_list_id`,
-        p.pmProjectId, p.name, p.repoPath, p.baseBranch, p.checkCommand, p.inProgressListName, p.inReviewListName, p.inProgressListId, p.inReviewListId,
+           in_progress_list_id = excluded.in_progress_list_id, in_review_list_id = excluded.in_review_list_id, blocked_list_id = excluded.blocked_list_id`,
+        p.pmProjectId, p.name, p.repoPath, p.baseBranch, p.checkCommand, p.inProgressListName, p.inReviewListName, p.inProgressListId, p.inReviewListId, p.blockedListId ?? null,
       );
     },
     listProjects: () => all('SELECT * FROM projects ORDER BY pm_project_id').map(toProject),

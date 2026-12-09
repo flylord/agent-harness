@@ -16,6 +16,7 @@ const project: Project = {
   inReviewListName: 'In Review',
   inProgressListId: null,
   inReviewListId: null,
+  blockedListId: null,
 };
 
 let store: Store;
@@ -54,6 +55,11 @@ describe('projects', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('stores the blocked list id', () => {
+    store.upsertProject({ ...project, blockedListId: 9 });
+    expect(store.getProject(project.pmProjectId)?.blockedListId).toBe(9);
   });
 
   it('upserts and reads', () => {

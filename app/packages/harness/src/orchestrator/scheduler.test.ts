@@ -216,6 +216,14 @@ describe('recoverLostRuns', () => {
   const newRun = (laneId: number) =>
     store.createRun({ laneId, pmTaskId: 7, taskName: 'Dodaj dugme', model: 'sonnet', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
 
+  it('moves a lost run task to the blocked list when the project has one', async () => {
+    store.upsertProject({ ...project, blockedListId: 400 });
+    const lane = addLane();
+    newRun(lane.id);
+    await recoverLostRuns(deps());
+    expect(pm.calls.filter((c) => c.method === 'moveTask').map((c) => c.args)).toEqual([[7, 400]]);
+  });
+
   it('marks running runs lost, blocks the task and returns it to the lane list', async () => {
     const lane = addLane();
     const run = newRun(lane.id);

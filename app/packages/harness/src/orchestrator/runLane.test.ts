@@ -274,6 +274,21 @@ describe('runLaneOnce', () => {
     expect(gitCalls).toEqual(['prepare /repo main 7', 'protected']);
   });
 
+  it('failed with a blocked list: moves the task to that list', async () => {
+    store.upsertProject({ ...project, blockedListId: 400 });
+    claudeResult = outcome({ status: 'failed', error: 'timeout 45 min', costUsd: 1 });
+    await runLaneOnce(deps(), lane, new Set());
+    expect(moves()).toEqual([[7, IN_PROGRESS], [7, 400]]);
+    expect(store.blockedTaskIds()).toEqual(new Set([7]));
+  });
+
+  it('limited with a blocked list still moves back to the agent list', async () => {
+    store.upsertProject({ ...project, blockedListId: 400 });
+    claudeResult = outcome({ status: 'limited', resetsAt: 2000000000 });
+    await runLaneOnce(deps(), lane, new Set());
+    expect(moves()).toEqual([[7, IN_PROGRESS], [7, LANE_LIST]]);
+  });
+
   it('runClaude throwing is a failed run, finished once', async () => {
     claudeResult = new Error('spawn boom');
     const run = await runLaneOnce(deps(), lane, new Set());

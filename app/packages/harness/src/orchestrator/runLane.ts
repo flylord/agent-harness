@@ -68,6 +68,7 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
   const taskComments = await pm.listComments(task.id);
 
   await pm.moveTask(task.id, lists.inProgress);
+  const blockedList = project.blockedListId ?? lane.pmTaskListId;
 
   const emit = (runId: number, kind: RunEvent['kind'], text: string, raw: unknown = null): void => {
     deps.onEvent(store.appendEvent({ runId, ts: deps.now().toISOString(), kind, text, raw }));
@@ -105,7 +106,7 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     const reason = `could not create the worktree: ${message(err)}`;
     const run = newRun(`agent/task-${task.id}`, join(project.repoPath, '.agent-worktrees', `task-${task.id}`));
     store.block(task.id, run.id, reason);
-    await pmWrite(run.id, 'moving the task back', () => pm.moveTask(task.id, lane.pmTaskListId));
+    await pmWrite(run.id, 'moving the task to the blocked list', () => pm.moveTask(task.id, blockedList));
     await pmWrite(run.id, 'comment', () => pm.addComment(task.id, failureComment(run, reason, null)));
     store.finishRun(run.id, 'failed', [reason, ...pmErrors].join('\n'), null);
     return store.getRun(run.id);
@@ -174,14 +175,14 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       await pmWrite(run.id, 'comment', () => pm.addComment(task.id, limitComment(verdict.resetsAt, run)));
     } else if (verdict.kind === 'shutdown') {
       status = 'canceled';
-      error = 'harness zaustavljen';
+      error = 'service stopped';
       await pmWrite(run.id, 'moving the task back', () => pm.moveTask(task.id, lane.pmTaskListId));
       await pmWrite(run.id, 'comment', () => pm.addComment(task.id, shutdownComment(run)));
     } else {
       status = verdict.status;
       error = verdict.reason;
       guard(() => store.block(task.id, run.id, verdict.reason));
-      await pmWrite(run.id, 'moving the task back', () => pm.moveTask(task.id, lane.pmTaskListId));
+      await pmWrite(run.id, 'moving the task to the blocked list', () => pm.moveTask(task.id, blockedList));
       await pmWrite(run.id, 'comment', () => pm.addComment(task.id, failureComment(run, verdict.reason, verdict.checkOutput)));
     }
   } catch (err) {

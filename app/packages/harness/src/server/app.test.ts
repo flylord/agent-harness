@@ -211,6 +211,29 @@ describe('blocks', () => {
   });
 });
 
+describe('blocked list', () => {
+  it('stores a blocked list and rejects an unknown one', async () => {
+    pm.taskLists.set(10, statusLists());
+    const ok = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), blockedListId: 103 } });
+    expect(ok.statusCode).toBe(200);
+    expect(store.getProject(10)?.blockedListId).toBe(103);
+    const bad = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), blockedListId: 999 } });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('unblocking moves the task back to its agent list when the project has a blocked list', async () => {
+    pm.taskLists.set(10, statusLists());
+    await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), blockedListId: 103 } });
+    const lane = store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', model: 'opus', effort: 'high', enabled: true });
+    const run = store.createRun({ laneId: lane.id, pmTaskId: 7, taskName: 'T', model: 'opus', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
+    store.block(7, run.id, 'failed');
+    const res = await app.inject({ method: 'DELETE', url: '/api/blocks/7' });
+    expect(res.statusCode).toBe(204);
+    expect(pm.calls.filter((c) => c.method === 'moveTask').map((c) => c.args)).toEqual([[7, 100]]);
+    expect(store.blockedTaskIds().has(7)).toBe(false);
+  });
+});
+
 describe('pm passthrough', () => {
   it('forwards projects and lists', async () => {
     pm.projects = [{ id: 10, name: 'Proj' }];

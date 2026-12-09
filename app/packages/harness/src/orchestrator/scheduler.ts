@@ -34,10 +34,10 @@ export async function recoverLostRuns(deps: Deps): Promise<number> {
     const lane = lanes.find((l) => l.id === run.laneId);
     if (!lane) continue;
     try {
-      await pm.moveTask(run.pmTaskId, lane.pmTaskListId);
+      await pm.moveTask(run.pmTaskId, store.getProject(lane.pmProjectId)?.blockedListId ?? lane.pmTaskListId);
       await pm.addComment(
         run.pmTaskId,
-        `Run #${run.id} was stopped because the service restarted. The task was moved back to the agent list and is blocked until it is released in the monitor.`,
+        `Run #${run.id} was stopped because the service restarted. The task is blocked until it is released in the monitor.`,
       );
     } catch (err) {
       console.error(`recovery of run ${run.id} failed: ${message(err)}`);
