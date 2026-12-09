@@ -1,0 +1,37 @@
+<!doctype html><html><head><title>probe</title></head><body><p id="s">running</p><script>
+const label = new URLSearchParams(location.search).get('l') || 'none';
+const r = { label };
+r.webdriver = navigator.webdriver;
+r.ua = navigator.userAgent;
+r.uaHeadless = /HeadlessChrome/.test(navigator.userAgent);
+r.platform = navigator.platform;
+r.languages = navigator.languages;
+r.plugins = navigator.plugins.length;
+r.mimeTypes = navigator.mimeTypes.length;
+r.hardwareConcurrency = navigator.hardwareConcurrency;
+r.deviceMemory = navigator.deviceMemory;
+r.windowChrome = typeof window.chrome;
+r.chromeRuntime = !!(window.chrome && window.chrome.runtime);
+r.outer = [outerWidth, outerHeight];
+r.inner = [innerWidth, innerHeight];
+r.screen = [screen.width, screen.height, screen.availHeight];
+r.notification = typeof Notification !== 'undefined' ? Notification.permission : 'none';
+r.cdcProps = Object.keys(window).filter((k) => /cdc_|\$cdc|__playwright|__pw|puppeteer/i.test(k));
+try { const c = document.createElement('canvas').getContext('webgl'); const d = c.getExtension('WEBGL_debug_renderer_info'); r.webgl = d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'no-ext'; } catch (e) { r.webgl = 'error'; }
+// CDP Runtime.enable trap: console.log serializes the object only when a devtools client listens
+let touched = false;
+const trap = new Error();
+Object.defineProperty(trap, 'stack', { get() { touched = true; return ''; } });
+console.debug(trap);
+r.events = { mouse: 0, keys: 0, scroll: 0 };
+addEventListener('mousemove', () => r.events.mouse++);
+addEventListener('keydown', () => r.events.keys++);
+addEventListener('scroll', () => r.events.scroll++);
+(async () => {
+  r.permissionsNotif = (await navigator.permissions.query({ name: 'notifications' })).state;
+  await new Promise((ok) => setTimeout(ok, 3000));
+  r.cdpRuntimeTrap = touched;
+  await fetch('/', { method: 'POST', body: JSON.stringify(r) });
+  document.getElementById('s').textContent = 'done';
+})();
+</script></body></html>
