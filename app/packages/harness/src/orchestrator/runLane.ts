@@ -155,7 +155,8 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     await git.startTaskBranch(root, project.baseBranch, taskBranch);
     snapshot = await git.protectedSnapshot(root);
     if (await git.ensureGitignoreLine(root, REVIEWS_DIR)) {
-      emit(planRun.id, 'harness', `added ${REVIEWS_DIR} to .gitignore`);
+      const hash = await git.commitIfChanged(root, `chore: ignore ${REVIEWS_DIR} (#${task.id})`);
+      emit(planRun.id, 'harness', `added ${REVIEWS_DIR} to .gitignore, commit ${hash}`);
     }
   } catch (err) {
     return finalize(deps, planRun, task, lane, lists, blockedList, failure(`could not start branch ${taskBranch} from ${project.baseBranch}: ${message(err)}`), null, '', pmWrite, pmErrors);

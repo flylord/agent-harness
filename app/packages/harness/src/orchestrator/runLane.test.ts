@@ -252,6 +252,7 @@ describe('runLaneOnce', () => {
       `start main ${BRANCH}`,
       'snapshot',
       'gitignore docs/reviews/',
+      'commit chore: ignore docs/reviews/ (#7)',
       'protected',
       'hasChanges',
       'head',
@@ -297,6 +298,7 @@ describe('runLaneOnce', () => {
     expect(promptOf('implement', 2)).toContain('R2 add a test');
     expect(promptOf('review', 2)).toContain('review 3 of at most 3');
     expect(gitCalls.filter((c) => c.startsWith('commit'))).toEqual([
+      'commit chore: ignore docs/reviews/ (#7)',
       'commit agent: Dodaj dugme (#7)',
       'commit agent: fixes after review 1, Dodaj dugme (#7)',
       'commit agent: fixes after review 2, Dodaj dugme (#7)',
@@ -460,7 +462,7 @@ describe('runLaneOnce', () => {
     };
     const run = await runLaneOnce(d, lane, new Set());
     expect(run?.error).toContain(`left branch ${BRANCH} for other`);
-    expect(gitCalls.some((c) => c.startsWith('commit'))).toBe(false);
+    expect(gitCalls.some((c) => c.startsWith('commit agent'))).toBe(false);
   });
 
   it('a failing check commits the work, fails with its output and skips the review', async () => {
@@ -477,7 +479,7 @@ describe('runLaneOnce', () => {
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(phases()).toEqual(['plan', 'implement']);
     expect(run?.error).toContain('.claude/settings.local.json');
-    expect(gitCalls.some((c) => c.startsWith('check') || c.startsWith('commit'))).toBe(false);
+    expect(gitCalls.some((c) => c.startsWith('check') || c.startsWith('commit agent'))).toBe(false);
     expect(comments()[1]).toContain('by hand');
   });
 
@@ -486,7 +488,7 @@ describe('runLaneOnce', () => {
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(phases()).toEqual(['plan', 'implement']);
     expect(run?.error).toContain('.claude/settings.json');
-    expect(gitCalls.some((c) => c.startsWith('commit'))).toBe(false);
+    expect(gitCalls.some((c) => c.startsWith('commit agent'))).toBe(false);
   });
 
   it('a review without a verdict fails without a PR', async () => {
