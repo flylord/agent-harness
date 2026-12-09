@@ -20,6 +20,7 @@ Lokalni Node/TypeScript servis koji uzima taskove iz project managera, pokreće 
 - `scripts/app-manager.sh start|stop|restart|status` upravlja servisom `agent-harness`
 - `scripts/app-manager.sh logs` prati `journalctl --user -u agent-harness -f`
 - `scripts/app-manager.sh build` radi `pnpm install` pa `pnpm -C app build`
+- Katalog projekata je u `catalog/project_docs/project_catalog/`, osvežava ga skill `project-catalog` (`catalog/tools/catalog/collect.py` i `render.py`), a monitor ga prikazuje u tabu "Katalog" projekta
 - Unit ima apsolutnu putanju do Node 26 iz nvm, pa je pri promeni verzije Node-a menja Human
 
 ## Pravila

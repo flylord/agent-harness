@@ -15,14 +15,16 @@ agent-harness/
 │       │   │   ├── orchestrator/ scheduler.ts, runLane.ts, comments.ts
 │       │   │   ├── runner/      claudeArgs.ts, prompt.ts, spawnClaude.ts, parseClaude.ts
 │       │   │   ├── git/         workspace.ts
+│       │   │   ├── catalog/     findPage.ts (stranica kataloga po repoPath)
 │       │   │   └── server/      app.ts (Fastify)
 │       │   └── test/fake-claude.mjs  lažni Claude CLI za testove
 │       ├── monitor/
 │       │   ├── src/App.tsx, main.tsx
-│       │   ├── src/pages/       RunsPage, RunPage, LanesPage, ProjectsPage, SettingsPage
+│       │   ├── src/pages/       RunsPage, RunPage, LanesPage, ProjectsPage, ProjectCatalog, SettingsPage
 │       │   ├── src/lib/         api.ts, useRunEvents.ts, format.ts, ui.tsx, useNow.ts
 │       │   └── dist/            build izlaz (nije u gitu)
 │       └── shared/src/types.ts  zajednički tipovi
+├── catalog/                     katalog lokalnih projekata: project_docs/, tools/ (Python collect.py, render.py), docs/
 ├── scripts/                     app-manager.sh, agent-harness.service
 ├── config.example.json          primer konfiguracije
 ├── data/                        config.json, harness.db, mcp/ (nije u gitu)

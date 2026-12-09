@@ -18,6 +18,7 @@ Greške su JSON `{ "error": "<poruka>" }`. `HttpError` nosi svoj status; ostale 
 | Metod | Ruta | Opis |
 | --- | --- | --- |
 | GET | `/api/projects` | Svi projekti |
+| GET | `/api/projects/:id/catalog` | Stranica kataloga projekta: `{ markdown, file }` iz `catalog/project_docs/project_catalog/`, uparena po liniji `**Putanja:**` jednakoj `repoPath`. `404` kad projekta ili stranice nema |
 | PUT | `/api/projects` | Upsert jednog objekta ili niza. `repoPath` mora biti apsolutan postojeći direktorijum; prazan `checkCommand` postaje `null` |
 
 ## Linije
