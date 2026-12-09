@@ -10,6 +10,7 @@ export interface PmTaskList {
   id: number;
   name: string;
   finishedTask: boolean;
+  tasks: { id: number; name: string; position: number }[];
 }
 
 export interface Settings {
@@ -80,7 +81,14 @@ export const api = {
 };
 
 export const useRuns = () => useQuery({ queryKey: ['runs'], queryFn: api.runs, refetchInterval: 5000 });
-export const useLanes = () => useQuery({ queryKey: ['lanes'], queryFn: api.lanes });
+export const useLanes = () => useQuery({ queryKey: ['lanes'], queryFn: api.lanes, refetchInterval: 10000 });
 export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: api.projects });
-export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: api.settings });
-export const useBlocks = () => useQuery({ queryKey: ['blocks'], queryFn: api.blocks });
+export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: api.settings, refetchInterval: 10000 });
+export const useBlocks = () => useQuery({ queryKey: ['blocks'], queryFn: api.blocks, refetchInterval: 10000 });
+export const usePmLists = (projectId: number | undefined) =>
+  useQuery({
+    queryKey: ['pmLists', projectId],
+    queryFn: () => api.pmLists(projectId as number),
+    enabled: projectId !== undefined,
+    refetchInterval: 10000,
+  });
