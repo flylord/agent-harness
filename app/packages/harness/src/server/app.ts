@@ -3,18 +3,20 @@ import { isAbsolute } from 'node:path';
 import type { EventEmitter } from 'node:events';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { type Project, type Run, type RunEvent } from '@harness/shared';
-import type { LaneInput, Store } from '../db/store.js';
+import { AGENT_MODES, isEffort, isModel, type Project, type Run, type RunEvent } from '@harness/shared';
+import type { AgentInput, LaneInput, Store, WorkflowInput } from '../db/store.js';
 import type { PmClient } from '../pm/client.js';
 import { findCatalogPage } from '../catalog/findPage.js';
 import { initRepo, repoStatus } from '../git/workspace.js';
+import { validateWorkflow } from '../workflow/validate.js';
+import { isValidCron } from '../scheduler/cronDue.js';
 import type { Scheduler } from '../orchestrator/scheduler.js';
 import type { CatalogSync } from '../catalog/sync.js';
 
 export interface ServerDeps {
   store: Store;
   pm: PmClient;
-  scheduler: Pick<Scheduler, 'tick'>;
+  scheduler: Pick<Scheduler, 'tick' | 'runNow'>;
   events: EventEmitter;
   staticDir: string | null;
   catalogDir?: string | null;
@@ -123,6 +125,56 @@ function parseLane(raw: unknown): Omit<LaneInput, 'id'> {
     cron: optionalText('cron'),
     cronInstructions: optionalText('cronInstructions'),
   };
+}
+
+function parseAgent(raw: unknown): Omit<AgentInput, 'id'> {
+  const b = asBody(raw);
+  if (!isModel(b.model)) {
+    throw bad('Field "model" must be opus, sonnet or haiku.');
+  }
+  if (!isEffort(b.effort)) {
+    throw bad('Field "effort" must be low, medium, high, xhigh or max.');
+  }
+  const mode = b.mode;
+  if (typeof mode !== 'string' || !(AGENT_MODES as readonly string[]).includes(mode)) {
+    throw bad('Field "mode" must be read or write.');
+  }
+  if (b.skill !== undefined && b.skill !== null && typeof b.skill !== 'string') {
+    throw bad('Field "skill" must be text or null.');
+  }
+  return {
+    name: text(b, 'name'),
+    instructions: text(b, 'instructions'),
+    model: b.model,
+    effort: b.effort,
+    skill: typeof b.skill === 'string' && b.skill.trim() !== '' ? b.skill.trim() : null,
+    mode: mode as AgentInput['mode'],
+  };
+}
+
+function parseWorkflow(raw: unknown): Omit<WorkflowInput, 'id'> {
+  const b = asBody(raw);
+  if (!Array.isArray(b.steps)) {
+    throw bad('Field "steps" must be a list.');
+  }
+  const flag = (o: Body, key: string): boolean => {
+    if (typeof o[key] !== 'boolean') {
+      throw bad(`Step field "${key}" must be true or false.`);
+    }
+    return o[key] as boolean;
+  };
+  const steps = b.steps.map((item: unknown) => {
+    const o = asBody(item);
+    return {
+      position: id(o, 'position'),
+      agentId: id(o, 'agentId'),
+      inLoop: flag(o, 'inLoop'),
+      isGate: flag(o, 'isGate'),
+      postComment: flag(o, 'postComment'),
+      saveReport: flag(o, 'saveReport'),
+    };
+  });
+  return { pmProjectId: id(b, 'pmProjectId'), name: text(b, 'name'), maxLoops: b.maxLoops === undefined ? 3 : (b.maxLoops as number), steps };
 }
 
 function parseSettings(raw: unknown): { workingHours?: { start: string; end: string } | null } {
@@ -378,6 +430,21 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     if (!project) {
       throw bad('The project for this agent list is not set up.');
     }
+    const workflow = store.getWorkflow(lane.workflowId);
+    if (!workflow || workflow.pmProjectId !== lane.pmProjectId) {
+      throw bad('The workflow does not exist in this project.');
+    }
+    if (lane.source === 'pm_list' && lane.pmTaskListId === null) {
+      throw bad('A PM list agent needs a PM task list.');
+    }
+    if (lane.source === 'cron') {
+      if (lane.cron === null || !isValidCron(lane.cron)) {
+        throw bad('The cron expression is invalid.');
+      }
+      if (lane.cronInstructions === null) {
+        throw bad('A cron agent needs instructions.');
+      }
+    }
   };
 
   const ensureFreeList = (pmTaskListId: number | null, selfId: number | null): void => {
@@ -413,6 +480,95 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       throw new HttpError(409, 'The agent is working on a task from this list right now.');
     }
     store.deleteLane(laneId);
+    return reply.status(204).send();
+  });
+
+  app.get('/api/lanes/:id/ledger', async (req) => {
+    const laneId = paramId((req.params as { id: string }).id);
+    if (!store.listLanes().some((l) => l.id === laneId)) {
+      throw new HttpError(404, 'Agent list does not exist.');
+    }
+    const limit = Number((req.query as { limit?: string }).limit);
+    return store.listLedger(laneId, Number.isInteger(limit) && limit > 0 ? Math.min(limit, 500) : 100);
+  });
+  app.post('/api/lanes/:id/run', async (req, reply) => {
+    const result = deps.scheduler.runNow(paramId((req.params as { id: string }).id));
+    if (result === 'missing') {
+      throw new HttpError(404, 'Agent list does not exist.');
+    }
+    if (result === 'busy') {
+      throw new HttpError(409, 'This agent list is already running or its project is busy.');
+    }
+    return reply.status(202).send({ ok: true });
+  });
+
+  const workflowError = (w: Omit<WorkflowInput, 'id'>, agents = store.listAgents()): void => {
+    if (!store.getProject(w.pmProjectId)) {
+      throw bad('The project for this workflow is not set up.');
+    }
+    const message = validateWorkflow(w.steps, w.maxLoops, agents);
+    if (message !== null) {
+      throw bad(`Invalid workflow: ${message}.`);
+    }
+  };
+
+  app.get('/api/agents', async () => store.listAgents());
+  app.post('/api/agents', async (req, reply) => reply.status(201).send(store.saveAgent(parseAgent(req.body))));
+  app.put('/api/agents/:id', async (req) => {
+    const agentId = paramId((req.params as { id: string }).id);
+    if (!store.getAgent(agentId)) {
+      throw new HttpError(404, 'Agent does not exist.');
+    }
+    const agent = { ...parseAgent(req.body), id: agentId };
+    const agents = store.listAgents().map((a) => (a.id === agentId ? agent : a));
+    for (const w of store.listWorkflows().filter((x) => x.steps.some((s) => s.agentId === agentId))) {
+      const message = validateWorkflow(w.steps, w.maxLoops, agents);
+      if (message !== null) {
+        throw bad(`Workflow "${w.name}" would become invalid: ${message}.`);
+      }
+    }
+    return store.saveAgent(agent);
+  });
+  app.delete('/api/agents/:id', async (req, reply) => {
+    const agentId = paramId((req.params as { id: string }).id);
+    if (!store.getAgent(agentId)) {
+      throw new HttpError(404, 'Agent does not exist.');
+    }
+    if (store.listWorkflows().some((w) => w.steps.some((s) => s.agentId === agentId))) {
+      throw new HttpError(409, 'The agent is used by a workflow step.');
+    }
+    store.deleteAgent(agentId);
+    return reply.status(204).send();
+  });
+
+  app.get('/api/projects/:id/workflows', async (req) => store.listWorkflows(paramId((req.params as { id: string }).id)));
+  app.post('/api/workflows', async (req, reply) => {
+    const workflow = parseWorkflow(req.body);
+    workflowError(workflow);
+    return reply.status(201).send(store.saveWorkflow(workflow));
+  });
+  app.put('/api/workflows/:id', async (req) => {
+    const workflowId = paramId((req.params as { id: string }).id);
+    const existing = store.getWorkflow(workflowId);
+    if (!existing) {
+      throw new HttpError(404, 'Workflow does not exist.');
+    }
+    const workflow = parseWorkflow(req.body);
+    if (workflow.pmProjectId !== existing.pmProjectId && store.listLanes().some((l) => l.workflowId === workflowId)) {
+      throw bad('The project of a workflow used by an agent list cannot change.');
+    }
+    workflowError(workflow);
+    return store.saveWorkflow({ ...workflow, id: workflowId });
+  });
+  app.delete('/api/workflows/:id', async (req, reply) => {
+    const workflowId = paramId((req.params as { id: string }).id);
+    if (!store.getWorkflow(workflowId)) {
+      throw new HttpError(404, 'Workflow does not exist.');
+    }
+    if (store.listLanes().some((l) => l.workflowId === workflowId)) {
+      throw new HttpError(409, 'The workflow is used by an agent list.');
+    }
+    store.deleteWorkflow(workflowId);
     return reply.status(204).send();
   });
 

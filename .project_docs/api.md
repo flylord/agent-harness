@@ -30,7 +30,23 @@ Greške su JSON `{ "error": "<poruka>" }`. `HttpError` nosi svoj status; ostale 
 | PUT | `/api/lanes/:id` | Delimična izmena (spaja se sa postojećom), ista validacija |
 | DELETE | `/api/lanes/:id` | 204; 409 ako linija ima aktivan run |
 
-Validacija linije: `model` iz `MODELS`, `effort` iz `EFFORTS`, projekat mora biti podešen, i lista ne sme već imati liniju (409). Lista linije može biti bilo koja lista projekta, uključujući statusne i završne.
+| GET | `/api/lanes/:id/ledger` | Dnevnik linije, najnoviji prvi (`?limit=`, najviše 500); 404 za nepoznatu liniju |
+| POST | `/api/lanes/:id/run` | `Scheduler.runNow`: 202 pokrenuto, 409 zauzeto, 404 nepoznata linija |
+
+Validacija linije: projekat mora biti podešen, `workflowId` mora pripadati istom projektu, i lista ne sme već imati liniju (409). `pm_list` traži `pmTaskListId` (bilo koja lista projekta, uključujući statusne i završne). `cron` traži ispravan izraz (`isValidCron`) i `cronInstructions`.
+
+## Agenti i workflowi
+
+| Metod | Ruta | Opis |
+| --- | --- | --- |
+| GET | `/api/agents` | Svi agenti |
+| POST | `/api/agents` | 201; `model` iz `MODELS`, `effort` iz `EFFORTS`, `mode` `read` ili `write`, `name` i `instructions` obavezni, `skill` tekst ili null |
+| PUT | `/api/agents/:id` | 404 nepoznat; 400 ako bi neki workflow koji agenta koristi postao neispravan |
+| DELETE | `/api/agents/:id` | 204; 409 ako ga koristi korak workflowa |
+| GET | `/api/projects/:id/workflows` | Workflowi projekta |
+| POST | `/api/workflows` | 201; koraci `{position, agentId, inLoop, isGate, postComment, saveReport}`; `validateWorkflow` greška daje 400 sa porukom |
+| PUT | `/api/workflows/:id` | Ista validacija; projekat se ne menja ako ga koristi linija |
+| DELETE | `/api/workflows/:id` | 204; 409 ako ga koristi linija |
 
 ## PM proksi
 

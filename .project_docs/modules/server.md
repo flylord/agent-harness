@@ -10,7 +10,7 @@ Fastify server za API, SSE tok događaja i statički monitor.
 
 ## Zavisnosti (`ServerDeps`)
 
-`store`, `pm`, `scheduler` (samo `tick`), `events` (`EventEmitter` sa događajem `run-event`), `staticDir`, `port`, opciono `extraHosts` (dodatni dozvoljeni `Host`).
+`store`, `pm`, `scheduler` (samo `tick` i `runNow`), `events` (`EventEmitter` sa događajem `run-event`), `staticDir`, `port`, opciono `extraHosts` (dodatni dozvoljeni `Host`).
 
 ## Ponašanje
 
@@ -18,6 +18,10 @@ Fastify server za API, SSE tok događaja i statički monitor.
 - Provera `Host` i `Origin`: [../security.md](../security.md).
 - `forceCloseConnections: true`, pa `server.close()` pri gašenju prekida otvorene SSE tokove.
 - Port 0 je podržan za testove: stvarni port se čita iz adrese servera.
+
+## Agenti, workflowi i okidači
+
+`parseAgent`, `parseWorkflow` i `validateLane` u `app.ts` validiraju telo; workflow prolazi `validateWorkflow`, cron linija `isValidCron`. Brisanje agenta koji koristi korak ili workflowa koji koristi linija daje 409. `POST /api/lanes/:id/run` zove `scheduler.runNow`.
 
 ## SSE (`streamRun`)
 

@@ -16,8 +16,18 @@ let pm: FakePmClient;
 let events: EventEmitter;
 let app: FastifyInstance;
 let ticks: number;
+let runNowResult: 'started' | 'busy' | 'missing';
+let runNowCalls: number[];
+let agentId: number;
+let workflowId: number;
 
-const laneBody = { pmProjectId: 10, pmTaskListId: 100, name: 'Opus lane', workflowId: 1, source: 'pm_list' };
+const laneBody = { pmProjectId: 10, pmTaskListId: 100, name: 'Opus lane', workflowId: 0, source: 'pm_list' };
+
+const agentBody = { name: 'Dev', instructions: 'Do it', model: 'opus', effort: 'high', skill: null, mode: 'write' } as const;
+const stepBody: { position: number; agentId: number; inLoop: boolean; isGate: boolean; postComment: boolean; saveReport: boolean } = { position: 1, agentId: 0, inLoop: false, isGate: false, postComment: false, saveReport: false };
+const workflowBody = { pmProjectId: 10, name: 'Flow', maxLoops: 3, steps: [stepBody] };
+
+const cronLane = { pmProjectId: 10, name: 'Nightly', workflowId: 0, source: 'cron', cron: '0 3 * * *', cronInstructions: 'Check things' };
 
 const projectBody = () => ({
   pmProjectId: 10,
@@ -69,7 +79,7 @@ const catalogSync = {
 };
 
 async function build(staticDir: string | null = null, catalogDir: string | null = null): Promise<FastifyInstance> {
-  const server = buildServer({ store, pm, scheduler: { tick: async () => void ticks++ }, events, staticDir, catalogDir, catalogSync, port: 0, extraHosts: ['localhost:80'] });
+  const server = buildServer({ store, pm, scheduler: { tick: async () => void ticks++, runNow: (id: number) => (runNowCalls.push(id), runNowResult) }, events, staticDir, catalogDir, catalogSync, port: 0, extraHosts: ['localhost:80'] });
   await server.ready();
   return server;
 }
@@ -81,8 +91,17 @@ beforeEach(async () => {
   store = openStore(':memory:');
   pm = new FakePmClient();
   store.upsertProject(projectBody());
+  agentId = store.saveAgent(agentBody).id;
+  stepBody.agentId = agentId;
+  workflowId = store.saveWorkflow(workflowBody).id;
+  laneBody.workflowId = workflowId;
+  cronLane.workflowId = workflowId;
+  laneBody.workflowId = workflowId;
+  cronLane.workflowId = workflowId;
   events = new EventEmitter();
   ticks = 0;
+  runNowResult = 'started';
+  runNowCalls = [];
   syncStarts = [];
   syncError = null;
   app = await build();
@@ -91,6 +110,139 @@ beforeEach(async () => {
 afterEach(async () => {
   await app.close();
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe('agents', () => {
+  it('creates, lists, updates and deletes an agent', async () => {
+    const created = await app.inject({ method: 'POST', url: '/api/agents', payload: { ...agentBody, name: 'Rev', mode: 'read' } });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().id;
+    expect((await app.inject({ method: 'GET', url: '/api/agents' })).json()).toHaveLength(store.listAgents().length);
+    const put = await app.inject({ method: 'PUT', url: `/api/agents/${id}`, payload: { ...agentBody, name: 'Rev2', skill: 'attack-review' } });
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ id, name: 'Rev2', skill: 'attack-review' });
+    expect((await app.inject({ method: 'DELETE', url: `/api/agents/${id}` })).statusCode).toBe(204);
+  });
+
+  it('rejects an invalid model, effort or mode', async () => {
+    for (const over of [{ model: 'gpt' }, { effort: 'ultra' }, { mode: 'admin' }, { name: '' }, { instructions: '' }]) {
+      const res = await app.inject({ method: 'POST', url: '/api/agents', payload: { ...agentBody, ...over } });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
+  it('returns 404 for an unknown agent', async () => {
+    expect((await app.inject({ method: 'PUT', url: '/api/agents/99', payload: agentBody })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: '/api/agents/99' })).statusCode).toBe(404);
+  });
+
+  it('refuses to delete an agent used by a workflow step', async () => {
+    const res = await app.inject({ method: 'DELETE', url: `/api/agents/${agentId}` });
+    expect(res.statusCode).toBe(409);
+    expect(store.getAgent(agentId)).not.toBeNull();
+  });
+
+  it('refuses to change a used agent to read only when it breaks a workflow', async () => {
+    const res = await app.inject({ method: 'PUT', url: `/api/agents/${agentId}`, payload: { ...agentBody, mode: 'read' } });
+    expect(res.statusCode).toBe(400);
+    expect(store.getAgent(agentId)!.mode).toBe('write');
+  });
+});
+
+describe('workflows', () => {
+  it('lists the workflows of a project', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/projects/10/workflows' });
+    expect(res.json()).toHaveLength(1);
+    expect((await app.inject({ method: 'GET', url: '/api/projects/11/workflows' })).json()).toEqual([]);
+  });
+
+  it('creates, updates and deletes a workflow', async () => {
+    const created = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, name: 'Two' } });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().id;
+    const put = await app.inject({ method: 'PUT', url: `/api/workflows/${id}`, payload: { ...workflowBody, name: 'Three', maxLoops: 2 } });
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ id, name: 'Three', maxLoops: 2 });
+    expect((await app.inject({ method: 'DELETE', url: `/api/workflows/${id}` })).statusCode).toBe(204);
+  });
+
+  it('rejects a workflow that fails validation with the message', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, steps: [] } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toContain('no steps');
+    const unknown = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, steps: [{ ...stepBody, agentId: 99 }] } });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json().error).toContain('unknown agent');
+  });
+
+  it('rejects malformed steps and an unknown project', async () => {
+    const badStep = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, steps: [{ ...stepBody, inLoop: 'yes' }] } });
+    expect(badStep.statusCode).toBe(400);
+    const noProject = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, pmProjectId: 99 } });
+    expect(noProject.statusCode).toBe(400);
+  });
+
+  it('returns 404 for an unknown workflow', async () => {
+    expect((await app.inject({ method: 'PUT', url: '/api/workflows/99', payload: workflowBody })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: '/api/workflows/99' })).statusCode).toBe(404);
+  });
+
+  it('refuses to delete a workflow used by a lane', async () => {
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId, source: 'pm_list', cron: null, cronInstructions: null });
+    const res = await app.inject({ method: 'DELETE', url: `/api/workflows/${workflowId}` });
+    expect(res.statusCode).toBe(409);
+    expect(store.getWorkflow(workflowId)).not.toBeNull();
+  });
+});
+
+describe('lane triggers and ledger', () => {
+
+  it('accepts a valid cron lane', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: cronLane });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ source: 'cron', pmTaskListId: null, cron: '0 3 * * *' });
+  });
+
+  it('rejects a cron lane with a bad expression or without instructions', async () => {
+    for (const over of [{ cron: 'nope' }, { cron: null }, { cronInstructions: null }]) {
+      const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...cronLane, ...over } });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
+  it('rejects a pm_list lane without a task list', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, pmTaskListId: null } });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects a lane whose workflow is unknown or belongs to another project', async () => {
+    store.upsertProject({ ...projectBody(), pmProjectId: 11 });
+    const other = store.saveWorkflow({ ...workflowBody, pmProjectId: 11 });
+    const foreign = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, workflowId: other.id } });
+    expect(foreign.statusCode).toBe(400);
+    const missing = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, workflowId: 99 } });
+    expect(missing.statusCode).toBe(400);
+  });
+
+  it('returns the ledger of a lane', async () => {
+    const lane = store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId, source: 'pm_list', cron: null, cronInstructions: null });
+    const run = makeRun();
+    store.addLedger({ laneId: lane.id, runId: run.id, createdAt: 'now', outcome: 'no_work', summary: 's', prUrl: null, prState: null });
+    const res = await app.inject({ method: 'GET', url: `/api/lanes/${lane.id}/ledger` });
+    expect(res.json()).toHaveLength(1);
+    expect((await app.inject({ method: 'GET', url: '/api/lanes/99/ledger' })).statusCode).toBe(404);
+  });
+
+  it('runs a lane now and maps the result to a status', async () => {
+    const lane = store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId, source: 'pm_list', cron: null, cronInstructions: null });
+    const expected = { started: 202, busy: 409, missing: 404 } as const;
+    for (const result of ['started', 'busy', 'missing'] as const) {
+      runNowResult = result;
+      const res = await app.inject({ method: 'POST', url: `/api/lanes/${lane.id}/run` });
+      expect(res.statusCode).toBe(expected[result]);
+    }
+    expect(runNowCalls).toEqual([lane.id, lane.id, lane.id]);
+  });
 });
 
 describe('lanes', () => {
@@ -128,7 +280,7 @@ describe('lanes', () => {
   });
 
   it('rejects missing, unknown, finished or equal status lists', async () => {
-    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId, source: 'pm_list', cron: null, cronInstructions: null });
     const cases = [
       { inProgressListId: undefined },
       { inProgressListId: 999 },
@@ -144,7 +296,7 @@ describe('lanes', () => {
 
   it('accepts an agent list as status list', async () => {
     pm.taskLists.set(10, statusLists());
-    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId, source: 'pm_list', cron: null, cronInstructions: null });
     const res = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), inProgressListId: 100 } });
     expect(res.statusCode).toBe(200);
   });
@@ -252,7 +404,7 @@ describe('blocked list', () => {
   it('unblocking moves the task back to its agent list when the project has a blocked list', async () => {
     pm.taskLists.set(10, statusLists());
     await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), blockedListId: 103 } });
-    const lane = store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
+    const lane = store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: true, workflowId, source: 'pm_list', cron: null, cronInstructions: null });
     const run = store.createRun({ phase: 'implement', laneId: lane.id, pmTaskId: 7, taskName: 'T', model: 'opus', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
     store.block(7, run.id, 'failed');
     const res = await app.inject({ method: 'DELETE', url: '/api/blocks/7' });
@@ -385,7 +537,7 @@ describe('sse failure', () => {
         return Reflect.get(target, prop, receiver);
       },
     });
-    const flakyApp = buildServer({ store: flaky, pm, scheduler: { tick: async () => undefined }, events, staticDir: null, port: 0 });
+    const flakyApp = buildServer({ store: flaky, pm, scheduler: { tick: async () => undefined, runNow: () => 'missing' as const }, events, staticDir: null, port: 0 });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await flakyApp.listen({ host: '127.0.0.1', port: 0 });
     try {
