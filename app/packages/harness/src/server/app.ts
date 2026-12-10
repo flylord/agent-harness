@@ -152,6 +152,14 @@ function parseAgent(raw: unknown): Omit<AgentInput, 'id'> {
   };
 }
 
+function position(o: Body): number {
+  const v = o.position;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+    throw bad('Step field "position" must be a whole number, 0 or more.');
+  }
+  return v;
+}
+
 function parseWorkflow(raw: unknown): Omit<WorkflowInput, 'id'> {
   const b = asBody(raw);
   if (!Array.isArray(b.steps)) {
@@ -166,7 +174,7 @@ function parseWorkflow(raw: unknown): Omit<WorkflowInput, 'id'> {
   const steps = b.steps.map((item: unknown) => {
     const o = asBody(item);
     return {
-      position: id(o, 'position'),
+      position: position(o),
       agentId: id(o, 'agentId'),
       inLoop: flag(o, 'inLoop'),
       isGate: flag(o, 'isGate'),

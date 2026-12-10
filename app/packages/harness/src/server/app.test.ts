@@ -166,6 +166,16 @@ describe('workflows', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/workflows/${id}` })).statusCode).toBe(204);
   });
 
+  it('accepts step positions starting at 0 and rejects negative ones', async () => {
+    const steps = [0, 1, 2].map((position) => ({ ...stepBody, position }));
+    const created = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, steps } });
+    expect(created.statusCode).toBe(201);
+    const put = await app.inject({ method: 'PUT', url: `/api/workflows/${created.json().id}`, payload: { ...workflowBody, steps } });
+    expect(put.statusCode).toBe(200);
+    const negative = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, steps: [{ ...stepBody, position: -1 }] } });
+    expect(negative.statusCode).toBe(400);
+  });
+
   it('rejects a workflow that fails validation with the message', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, steps: [] } });
     expect(res.statusCode).toBe(400);
