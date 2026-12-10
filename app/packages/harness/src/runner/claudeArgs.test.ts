@@ -1,39 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import type { RunPhase } from '@harness/shared';
+import type { AgentMode } from '@harness/shared';
 import { buildClaudeArgs } from './claudeArgs.js';
 
-function tools(phase: RunPhase, flag: string): string[] {
-  const args = buildClaudeArgs({ phase, model: 'sonnet', effort: 'high', prompt: 'p', mcpConfigPath: '/m', systemAppend: 's' });
+const DENIED = ['Bash(git push:*)', 'Bash(git switch:*)', 'Bash(git branch:*)', 'Bash(git rebase:*)', 'Bash(git reset:*)', 'Bash(ssh:*)', 'Bash(scp:*)', 'Bash(rsync:*)'];
+
+function tools(mode: AgentMode, skill: string | null, flag: string): string[] {
+  const args = buildClaudeArgs({ mode, skill, model: 'sonnet', effort: 'high', prompt: 'p', mcpConfigPath: '/m', systemAppend: 's' });
   return (args[args.indexOf(flag) + 1] ?? '').split(',');
 }
 
 describe('buildClaudeArgs', () => {
-  it('planning cannot edit or write files', () => {
-    expect(tools('plan', '--allowedTools')).not.toContain('Edit');
-    expect(tools('plan', '--allowedTools')).not.toContain('Write');
-    expect(tools('plan', '--disallowedTools')).toEqual(expect.arrayContaining(['Edit', 'Write', 'NotebookEdit']));
-    expect(tools('plan', '--allowedTools')).toContain('Skill');
+  it('read mode allows reading tools and PM tools but not edit, write or agent', () => {
+    const allowed = tools('read', null, '--allowedTools');
+    expect(allowed).toEqual(expect.arrayContaining(['Bash', 'Read', 'Glob', 'Grep', 'mcp__pm__get_task']));
+    expect(allowed).not.toContain('Edit');
+    expect(allowed).not.toContain('Write');
+    expect(allowed).not.toContain('Agent');
   });
 
-  it('implementation can edit and write', () => {
-    expect(tools('implement', '--allowedTools')).toEqual(expect.arrayContaining(['Edit', 'Write']));
-    expect(tools('implement', '--disallowedTools')).not.toContain('Edit');
+  it('read mode denies commit, edit, write and notebook edit', () => {
+    expect(tools('read', null, '--disallowedTools')).toEqual(expect.arrayContaining(['Bash(git commit:*)', 'Edit', 'Write', 'NotebookEdit']));
   });
 
-  it('review can start agents and write its report but not edit', () => {
-    expect(tools('review', '--allowedTools')).toEqual(expect.arrayContaining(['Agent', 'Write', 'Skill']));
-    expect(tools('review', '--disallowedTools')).toContain('Edit');
+  it('write mode adds edit and write and denies exactly the denied commands', () => {
+    expect(tools('write', null, '--allowedTools')).toEqual(expect.arrayContaining(['Edit', 'Write']));
+    expect(tools('write', null, '--disallowedTools')).toEqual(DENIED);
   });
 
-  it('every phase denies push, branch changes and ssh', () => {
-    for (const phase of ['plan', 'implement', 'review'] as const) {
-      expect(tools(phase, '--disallowedTools')).toEqual(expect.arrayContaining(['Bash(git push:*)', 'Bash(git switch:*)', 'Bash(ssh:*)']));
+  it('allows Skill only when a skill is set', () => {
+    expect(tools('read', null, '--allowedTools')).not.toContain('Skill');
+    expect(tools('write', null, '--allowedTools')).not.toContain('Skill');
+    expect(tools('read', 'attack-review', '--allowedTools')).toContain('Skill');
+    expect(tools('write', 'x', '--allowedTools')).toContain('Skill');
+  });
+
+  it('allows Agent only for read mode with a skill', () => {
+    expect(tools('read', 'attack-review', '--allowedTools')).toContain('Agent');
+    expect(tools('read', null, '--allowedTools')).not.toContain('Agent');
+    expect(tools('write', 'x', '--allowedTools')).not.toContain('Agent');
+  });
+
+  it('every mode denies push, branch changes and ssh', () => {
+    for (const mode of ['read', 'write'] as const) {
+      expect(tools(mode, null, '--disallowedTools')).toEqual(expect.arrayContaining(['Bash(git push:*)', 'Bash(git switch:*)', 'Bash(ssh:*)']));
     }
-  });
-
-  it('only development may commit', () => {
-    expect(tools('implement', '--disallowedTools')).not.toContain('Bash(git commit:*)');
-    expect(tools('plan', '--disallowedTools')).toContain('Bash(git commit:*)');
-    expect(tools('review', '--disallowedTools')).toContain('Bash(git commit:*)');
   });
 });

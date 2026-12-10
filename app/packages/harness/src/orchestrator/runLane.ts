@@ -207,7 +207,7 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     const outcome = await deps.runClaude({
       bin: deps.config.claudeBin,
       cwd: root,
-      args: buildClaudeArgs({ phase: run.phase, model: run.model, effort: run.effort, prompt, mcpConfigPath, systemAppend }),
+      args: buildClaudeArgs({ mode: phaseAgent(run.phase).mode, skill: phaseAgent(run.phase).skill, model: run.model, effort: run.effort, prompt, mcpConfigPath, systemAppend }),
       timeoutMs: RUN_TIMEOUT_MS,
       onEvent: (e) => {
         if (e.kind === 'result') {

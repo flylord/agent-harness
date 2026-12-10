@@ -1,30 +1,33 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Effort, Model, RunPhase } from '@harness/shared';
+import type { AgentMode, Effort, Model } from '@harness/shared';
 
 const PM_TOOLS = ['mcp__pm__get_task', 'mcp__pm__list_comments', 'mcp__pm__read_project_document', 'mcp__pm__list_project_documents', 'mcp__pm__search_project_knowledge'];
-const READ_TOOLS = ['Bash', 'Read', 'Glob', 'Grep', 'Skill'];
+const READ_TOOLS = ['Bash', 'Read', 'Glob', 'Grep'];
 const DENIED_COMMANDS = ['Bash(git push:*)', 'Bash(git switch:*)', 'Bash(git branch:*)', 'Bash(git rebase:*)', 'Bash(git reset:*)', 'Bash(ssh:*)', 'Bash(scp:*)', 'Bash(rsync:*)'];
 const NO_COMMIT = 'Bash(git commit:*)';
 
-const ALLOWED_TOOLS: Record<RunPhase, string[]> = {
-  plan: [...READ_TOOLS, ...PM_TOOLS],
-  implement: [...READ_TOOLS, 'Edit', 'Write', ...PM_TOOLS],
-  review: [...READ_TOOLS, 'Write', 'Agent', ...PM_TOOLS],
-  read: [...READ_TOOLS, ...PM_TOOLS],
-  write: [...READ_TOOLS, 'Edit', 'Write', ...PM_TOOLS],
-};
+function allowedTools(mode: AgentMode, skill: string | null): string[] {
+  const tools = [...READ_TOOLS];
+  if (mode === 'write') {
+    tools.push('Edit', 'Write');
+  }
+  if (skill !== null) {
+    tools.push('Skill');
+    if (mode === 'read') {
+      tools.push('Agent');
+    }
+  }
+  return [...tools, ...PM_TOOLS];
+}
 
-const DISALLOWED_TOOLS: Record<RunPhase, string[]> = {
-  plan: [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'Write', 'NotebookEdit'],
-  implement: DENIED_COMMANDS,
-  review: [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'NotebookEdit'],
-  read: [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'Write', 'NotebookEdit'],
-  write: DENIED_COMMANDS,
-};
+function disallowedTools(mode: AgentMode): string[] {
+  return mode === 'write' ? DENIED_COMMANDS : [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'Write', 'NotebookEdit'];
+}
 
 export function buildClaudeArgs(o: {
-  phase: RunPhase;
+  mode: AgentMode;
+  skill: string | null;
   model: Model;
   effort: Effort;
   prompt: string;
@@ -38,8 +41,8 @@ export function buildClaudeArgs(o: {
     '--model', o.model,
     '--effort', o.effort,
     '--permission-mode', 'acceptEdits',
-    '--allowedTools', ALLOWED_TOOLS[o.phase].join(','),
-    '--disallowedTools', DISALLOWED_TOOLS[o.phase].join(','),
+    '--allowedTools', allowedTools(o.mode, o.skill).join(','),
+    '--disallowedTools', disallowedTools(o.mode).join(','),
     '--mcp-config', o.mcpConfigPath,
     '--strict-mcp-config',
     '--append-system-prompt', o.systemAppend,

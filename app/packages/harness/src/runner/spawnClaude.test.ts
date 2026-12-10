@@ -42,7 +42,7 @@ function alive(pid: number): boolean {
 }
 
 describe('buildClaudeArgs', () => {
-  const args = buildClaudeArgs({ phase: 'implement', model: 'opus', effort: 'high', prompt: 'do it', mcpConfigPath: '/x/mcp.json', systemAppend: 'sys' });
+  const args = buildClaudeArgs({ mode: 'write', skill: null, model: 'opus', effort: 'high', prompt: 'do it', mcpConfigPath: '/x/mcp.json', systemAppend: 'sys' });
 
   it('has no --bare and ends with the prompt after --', () => {
     expect(args).not.toContain('--bare');
