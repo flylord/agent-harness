@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Project } from '@harness/shared';
 import { openStore, type Store } from '../db/store.js';
+import { seedWorkflow } from '../db/testWorkflow.js';
 import { FakePmClient } from '../pm/fakeClient.js';
 import type { Outcome } from '../runner/parseClaude.js';
 import type { Deps } from './runLane.js';
@@ -62,11 +63,12 @@ function deps(): Deps {
 }
 
 const addLane = (over: Partial<{ pmProjectId: number; enabled: boolean }> = {}) =>
-  store.saveLane({ pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', model: 'sonnet', effort: 'high', enabled: true, ...over });
+  store.saveLane({ pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null, ...over });
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'harness-sched-'));
   store = openStore(join(dir, 'h.db'));
+  seedWorkflow(store, 10);
   store.upsertProject(project);
   pm = new FakePmClient();
   pm.taskLists.set(10, [
@@ -157,7 +159,7 @@ describe('Scheduler', () => {
     ]);
     pm.tasks.set(8, { id: 8, name: 'Drugi', description: 'opis', taskListId: 600, projectId: 10, predecessorIds: [], isFinished: false });
     addLane();
-    store.saveLane({ pmProjectId: 10, pmTaskListId: 600, name: 'l2', model: 'sonnet', effort: 'high', enabled: true });
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 600, name: 'l2', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     const s = new Scheduler(deps());
     await s.tick();
     await flush();
@@ -187,7 +189,7 @@ describe('Scheduler', () => {
     store.upsertProject({ ...project, pmProjectId: 11, name: 'Other' });
     pm.taskLists.set(11, [{ id: 500, name: 'Agent', finishedTask: false, tasks: [] }]);
     addLane();
-    store.saveLane({ pmProjectId: 11, pmTaskListId: 500, name: 'o', model: 'sonnet', effort: 'high', enabled: true });
+    store.saveLane({ pmProjectId: 11, pmTaskListId: 500, name: 'o', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     const s = new Scheduler(deps());
     await s.tick();
     await flush();
@@ -204,7 +206,7 @@ describe('Scheduler', () => {
     const s = new Scheduler(deps());
     await s.tick();
     store.setProjectEnabled(10, true);
-    store.saveLane({ id: 1, pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', model: 'sonnet', effort: 'high', enabled: false });
+    store.saveLane({ id: 1, pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', enabled: false, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     await s.tick();
     await flush();
     expect(claudeCalls).toBe(0);
@@ -226,7 +228,7 @@ describe('Scheduler', () => {
     store.setProjectEnabled(10, true);
     store.setProjectEnabled(11, true);
     pm.taskLists.set(11, [{ id: 500, name: 'Agent', finishedTask: false, tasks: [{ id: 404, name: 'Missing', position: 1 }] }]);
-    store.saveLane({ pmProjectId: 11, pmTaskListId: 500, name: 'b', model: 'sonnet', effort: 'high', enabled: true });
+    store.saveLane({ pmProjectId: 11, pmTaskListId: 500, name: 'b', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     addLane();
     const s = new Scheduler(deps());
     await s.tick();

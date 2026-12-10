@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { Lane, Project, Run, RunEvent, RunPhase, RunStatus } from '@harness/shared';
+import type { Agent, Lane, Project, Run, RunEvent, RunPhase, RunStatus, WorkflowStep } from '@harness/shared';
 import type { Store } from '../db/store.js';
 import type { PmClient, PmTaskList } from '../pm/client.js';
 import type { HarnessConfig } from '../config.js';
@@ -80,26 +80,47 @@ const failure = (reason: string, checkOutput: string | null = null): Verdict => 
 export const dirtyRootReason = (root: string): string =>
   `The project root ${root} has uncommitted changes. The run did not start. Commit or stash them before unblocking the task.`;
 
+function workflowPhaseAgents(store: Store, lane: Lane): (phase: RunPhase) => Agent {
+  const workflow = store.getWorkflow(lane.workflowId);
+  const agentOf = (step: WorkflowStep | undefined): Agent | null => (step ? store.getAgent(step.agentId) : null);
+  const agents: Partial<Record<RunPhase, Agent | null>> = {
+    plan: agentOf(workflow?.steps[0]),
+    implement: agentOf(workflow?.steps.find((s) => store.getAgent(s.agentId)?.mode === 'write')),
+    review: agentOf(workflow?.steps.find((s) => s.isGate)),
+  };
+  for (const phase of ['plan', 'implement', 'review'] as const) {
+    if (!agents[phase]) {
+      throw new Error(`workflow ${lane.workflowId} of lane ${lane.id} has no agent for the ${phase} phase`);
+    }
+  }
+  return (phase) => agents[phase] ?? agents.implement!;
+}
+
 export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<number>): Promise<Run | null> {
   const { store, pm, git } = deps;
   const project = store.getProject(lane.pmProjectId);
   if (!project) {
     throw new Error(`project ${lane.pmProjectId} is not configured`);
   }
+  const laneList = lane.pmTaskListId;
+  if (laneList === null) {
+    return null;
+  }
+  const phaseAgent = workflowPhaseAgents(store, lane);
 
   const picked = await pickTask(pm, lane, store.blockedTaskIds(), busyTaskIds);
   if (!picked) {
     return null;
   }
   const task = await pm.getTask(picked.id);
-  if (task.taskListId !== lane.pmTaskListId) {
+  if (task.taskListId !== laneList) {
     return null;
   }
   const lists = resolveStatusLists(await pm.listTaskLists(lane.pmProjectId), project);
   const taskComments = await pm.listComments(task.id);
 
   await pm.moveTask(task.id, lists.inProgress);
-  const blockedList = project.blockedListId ?? lane.pmTaskListId;
+  const blockedList = project.blockedListId ?? laneList;
   const root = project.repoPath;
 
   const emit = (runId: number, kind: RunEvent['kind'], text: string, raw: unknown = null): void => {
@@ -127,8 +148,8 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
       laneId: lane.id,
       pmTaskId: task.id,
       taskName: task.name,
-      model: lane.model,
-      effort: lane.effort,
+      model: phaseAgent(phase).model,
+      effort: phaseAgent(phase).effort,
       startedAt: deps.now().toISOString(),
       branch,
       worktreePath: root,
@@ -186,7 +207,7 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     const outcome = await deps.runClaude({
       bin: deps.config.claudeBin,
       cwd: root,
-      args: buildClaudeArgs({ phase: run.phase, model: lane.model, effort: lane.effort, prompt, mcpConfigPath, systemAppend }),
+      args: buildClaudeArgs({ phase: run.phase, model: run.model, effort: run.effort, prompt, mcpConfigPath, systemAppend }),
       timeoutMs: RUN_TIMEOUT_MS,
       onEvent: (e) => {
         if (e.kind === 'result') {
@@ -356,12 +377,12 @@ async function finalize(
       status = 'limited';
       error = outcome?.error ?? null;
       guard(() => store.setSetting('pausedUntil', verdict.resetsAt));
-      await pmWrite(run.id, 'moving the task back', () => pm.moveTask(task.id, lane.pmTaskListId));
+      await pmWrite(run.id, 'moving the task back', () => pm.moveTask(task.id, lane.pmTaskListId ?? blockedList));
       await pmWrite(run.id, 'comment', () => pm.addComment(task.id, limitComment(verdict.resetsAt, run)));
     } else if (verdict.kind === 'shutdown') {
       status = 'canceled';
       error = 'service stopped';
-      await pmWrite(run.id, 'moving the task back', () => pm.moveTask(task.id, lane.pmTaskListId));
+      await pmWrite(run.id, 'moving the task back', () => pm.moveTask(task.id, lane.pmTaskListId ?? blockedList));
       await pmWrite(run.id, 'comment', () => pm.addComment(task.id, shutdownComment(run)));
     } else {
       status = verdict.status;

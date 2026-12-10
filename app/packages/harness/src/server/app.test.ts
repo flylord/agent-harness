@@ -17,7 +17,7 @@ let events: EventEmitter;
 let app: FastifyInstance;
 let ticks: number;
 
-const laneBody = { pmProjectId: 10, pmTaskListId: 100, name: 'Opus lane', model: 'opus', effort: 'high' };
+const laneBody = { pmProjectId: 10, pmTaskListId: 100, name: 'Opus lane', workflowId: 1, source: 'pm_list' };
 
 const projectBody = () => ({
   pmProjectId: 10,
@@ -94,14 +94,14 @@ afterEach(async () => {
 });
 
 describe('lanes', () => {
-  it('rejects an unknown model with 400 and a message', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, model: 'fable' } });
+  it('rejects an unknown source with 400 and a message', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, source: 'mail' } });
     expect(res.statusCode).toBe(400);
     expect(typeof res.json().error).toBe('string');
   });
 
-  it('rejects an unknown effort', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, effort: 'ultra' } });
+  it('rejects a lane without a workflow', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, workflowId: undefined } });
     expect(res.statusCode).toBe(400);
   });
 
@@ -109,7 +109,7 @@ describe('lanes', () => {
     const created = await app.inject({ method: 'POST', url: '/api/lanes', payload: laneBody });
     expect(created.statusCode).toBe(201);
     const list = await app.inject({ method: 'GET', url: '/api/lanes' });
-    expect(list.json()).toEqual([{ ...laneBody, id: created.json().id, enabled: false }]);
+    expect(list.json()).toEqual([{ ...laneBody, id: created.json().id, enabled: false, cron: null, cronInstructions: null }]);
   });
 
   it('rejects a lane whose project does not exist', async () => {
@@ -128,7 +128,7 @@ describe('lanes', () => {
   });
 
   it('rejects missing, unknown, finished or equal status lists', async () => {
-    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', model: 'opus', effort: 'high', enabled: false });
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     const cases = [
       { inProgressListId: undefined },
       { inProgressListId: 999 },
@@ -144,7 +144,7 @@ describe('lanes', () => {
 
   it('accepts an agent list as status list', async () => {
     pm.taskLists.set(10, statusLists());
-    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', model: 'opus', effort: 'high', enabled: false });
+    store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: false, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     const res = await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), inProgressListId: 100 } });
     expect(res.statusCode).toBe(200);
   });
@@ -252,7 +252,7 @@ describe('blocked list', () => {
   it('unblocking moves the task back to its agent list when the project has a blocked list', async () => {
     pm.taskLists.set(10, statusLists());
     await app.inject({ method: 'PUT', url: '/api/projects', payload: { ...projectBody(), blockedListId: 103 } });
-    const lane = store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', model: 'opus', effort: 'high', enabled: true });
+    const lane = store.saveLane({ pmProjectId: 10, pmTaskListId: 100, name: 'l', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     const run = store.createRun({ phase: 'implement', laneId: lane.id, pmTaskId: 7, taskName: 'T', model: 'opus', effort: 'high', startedAt: '2026-12-09T10:00:00Z', branch: 'agent/task-7', worktreePath: '/w' });
     store.block(7, run.id, 'failed');
     const res = await app.inject({ method: 'DELETE', url: '/api/blocks/7' });

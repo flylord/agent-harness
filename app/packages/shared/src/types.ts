@@ -27,24 +27,76 @@ export interface CatalogJob {
   error: string | null;
 }
 
+export const AGENT_MODES = ['read', 'write'] as const;
+export type AgentMode = (typeof AGENT_MODES)[number];
+
+export interface Agent {
+  id: number;
+  name: string;
+  instructions: string;
+  model: Model;
+  effort: Effort;
+  skill: string | null;
+  mode: AgentMode;
+}
+
+export interface WorkflowStep {
+  id: number;
+  workflowId: number;
+  position: number;
+  agentId: number;
+  inLoop: boolean;
+  isGate: boolean;
+  postComment: boolean;
+  saveReport: boolean;
+}
+
+export interface Workflow {
+  id: number;
+  pmProjectId: number;
+  name: string;
+  maxLoops: number;
+  steps: WorkflowStep[];
+}
+
+export type LaneSource = 'pm_list' | 'cron';
+
 export interface Lane {
   id: number;
   pmProjectId: number;
-  pmTaskListId: number;
   name: string;
-  model: Model;
-  effort: Effort;
   enabled: boolean;
+  workflowId: number;
+  source: LaneSource;
+  pmTaskListId: number | null;
+  cron: string | null;
+  cronInstructions: string | null;
 }
 
-export const RUN_PHASES = ['plan', 'implement', 'review'] as const;
+export type LedgerOutcome = 'pr' | 'no_work' | 'questions' | 'not_ready' | 'error';
+export type PrState = 'OPEN' | 'MERGED' | 'CLOSED';
+
+export interface LedgerEntry {
+  id: number;
+  laneId: number;
+  runId: number;
+  createdAt: string;
+  outcome: LedgerOutcome;
+  summary: string;
+  prUrl: string | null;
+  prState: PrState | null;
+}
+
+export const RUN_PHASES = ['plan', 'implement', 'review', 'read', 'write'] as const;
 export type RunPhase = (typeof RUN_PHASES)[number];
 
 export interface Run {
   id: number;
   phase: RunPhase;
   laneId: number;
-  pmTaskId: number;
+  stepId: number | null;
+  stepName: string | null;
+  pmTaskId: number | null;
   taskName: string;
   model: Model;
   effort: Effort;

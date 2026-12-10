@@ -9,9 +9,11 @@ const lane: Lane = {
   pmProjectId: 10,
   pmTaskListId: 100,
   name: 'lane',
-  model: 'sonnet',
-  effort: 'medium',
   enabled: true,
+  workflowId: 1,
+  source: 'pm_list',
+  cron: null,
+  cronInstructions: null,
 };
 
 function task(id: number, over: Partial<PmTask> = {}): PmTask {

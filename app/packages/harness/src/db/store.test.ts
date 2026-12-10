@@ -102,7 +102,7 @@ describe('projects', () => {
 describe('lanes', () => {
   it('inserts, updates and deletes', () => {
     store.upsertProject(project);
-    const lane = store.saveLane({ pmProjectId: 1, pmTaskListId: 10, name: 'L', model: 'opus', effort: 'max', enabled: true });
+    const lane = store.saveLane({ pmProjectId: 1, pmTaskListId: 10, name: 'L', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     expect(lane.id).toBeGreaterThan(0);
     expect(store.saveLane({ ...lane, enabled: false }).enabled).toBe(false);
     expect(store.listLanes()).toEqual([{ ...lane, enabled: false }]);
@@ -133,9 +133,9 @@ describe('runs', () => {
   it('finds a running run for any lane of a project', () => {
     store.upsertProject(project);
     store.upsertProject({ ...project, pmProjectId: 2 });
-    const a = store.saveLane({ pmProjectId: 1, pmTaskListId: 10, name: 'A', model: 'opus', effort: 'max', enabled: true });
-    const b = store.saveLane({ pmProjectId: 1, pmTaskListId: 11, name: 'B', model: 'opus', effort: 'max', enabled: true });
-    store.saveLane({ pmProjectId: 2, pmTaskListId: 12, name: 'C', model: 'opus', effort: 'max', enabled: true });
+    const a = store.saveLane({ pmProjectId: 1, pmTaskListId: 10, name: 'A', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
+    const b = store.saveLane({ pmProjectId: 1, pmTaskListId: 11, name: 'B', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
+    store.saveLane({ pmProjectId: 2, pmTaskListId: 12, name: 'C', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
     expect(store.runningRunForProject(1)).toBeNull();
     const run = newRun(b.id);
     expect(store.runningRunForProject(1)?.id).toBe(run.id);
@@ -215,5 +215,69 @@ describe('migrations', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'harness-db-')), 'h.db');
     openStore(file).upsertProject(project);
     expect(openStore(file).listProjects()).toHaveLength(1);
+  });
+});
+
+describe('workflows', () => {
+  const step = (position: number, agentId: number) => ({ position, agentId, inLoop: false, isGate: false, postComment: false, saveReport: false });
+
+  it('replaces all steps on save and sorts them by position', () => {
+    const [a, b, c] = store.listAgents();
+    const wf = store.saveWorkflow({ pmProjectId: 1, name: 'W', maxLoops: 3, steps: [step(2, c!.id), step(0, a!.id), step(1, b!.id)] });
+    expect(wf.steps.map((s) => s.agentId)).toEqual([a!.id, b!.id, c!.id]);
+    const saved = store.saveWorkflow({ id: wf.id, pmProjectId: 1, name: 'W2', maxLoops: 2, steps: [step(1, a!.id), step(0, c!.id)] });
+    expect(saved).toMatchObject({ name: 'W2', maxLoops: 2 });
+    expect(store.getWorkflow(wf.id)!.steps.map((s) => [s.position, s.agentId, s.workflowId])).toEqual([
+      [0, c!.id, wf.id],
+      [1, a!.id, wf.id],
+    ]);
+    expect(store.listWorkflows(1)).toHaveLength(1);
+    expect(store.listWorkflows(2)).toEqual([]);
+  });
+
+  it('deletes a workflow with its steps', () => {
+    const [a] = store.listAgents();
+    const wf = store.saveWorkflow({ pmProjectId: 1, name: 'W', maxLoops: 3, steps: [step(0, a!.id)] });
+    store.deleteWorkflow(wf.id);
+    expect(store.getWorkflow(wf.id)).toBeNull();
+    const again = store.saveWorkflow({ pmProjectId: 1, name: 'X', maxLoops: 1, steps: [step(0, a!.id)] });
+    expect(again.steps.map((s) => s.workflowId)).toEqual([again.id]);
+    expect(store.listWorkflows()).toHaveLength(1);
+  });
+
+  it('saves, reads and deletes agents', () => {
+    const agent = store.saveAgent({ name: 'A', instructions: 'i', model: 'haiku', effort: 'low', skill: null, mode: 'write' });
+    expect(store.getAgent(agent.id)).toEqual(agent);
+    store.saveAgent({ ...agent, name: 'B' });
+    expect(store.getAgent(agent.id)!.name).toBe('B');
+    store.deleteAgent(agent.id);
+    expect(store.getAgent(agent.id)).toBeNull();
+  });
+});
+
+describe('cron lanes and ledger', () => {
+  it('finds a running run without a task for the project', () => {
+    store.upsertProject(project);
+    const lane = store.saveLane({ pmProjectId: 1, pmTaskListId: null, name: 'C', enabled: true, workflowId: 1, source: 'cron', cron: '0 * * * *', cronInstructions: 'look' });
+    const run = store.createRun({ phase: 'read', laneId: lane.id, stepId: 3, stepName: 'Planer', pmTaskId: null, taskName: 'cron', model: 'sonnet', effort: 'high', startedAt: '2026-12-09T10:00:00.000Z', branch: '', worktreePath: '/repo' });
+    expect(run).toMatchObject({ pmTaskId: null, stepId: 3, stepName: 'Planer' });
+    expect(store.runningRunForProject(1)?.id).toBe(run.id);
+  });
+
+  it('lists the newest ledger entries first and updates the PR state', () => {
+    const entry = (runId: number) => ({ laneId: 1, runId, createdAt: '2026-12-09T10:00:00.000Z', outcome: 'pr' as const, summary: 's', prUrl: 'u', prState: 'OPEN' as const });
+    const first = store.addLedger(entry(1));
+    store.addLedger(entry(2));
+    store.addLedger(entry(3));
+    expect(store.listLedger(1, 2).map((e) => e.runId)).toEqual([3, 2]);
+    store.setLedgerPrState(first.id, 'MERGED');
+    expect(store.listLedger(1, 5).at(-1)!.prState).toBe('MERGED');
+  });
+
+  it('keeps the last cron fire per lane', () => {
+    expect(store.lastCronFire(4)).toBeNull();
+    store.setLastCronFire(4, '2026-12-09T10:00:00.000Z');
+    expect(store.lastCronFire(4)).toBe('2026-12-09T10:00:00.000Z');
+    expect(store.lastCronFire(5)).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import type { Run } from '@harness/shared';
 const MAX_COMMENT = 4900;
 const MAX_SECTION = 1800;
 
-const PHASE_NAMES: Record<Run['phase'], string> = { plan: 'planning', implement: 'development', review: 'review' };
+const PHASE_NAMES: Record<Run['phase'], string> = { plan: 'planning', implement: 'development', review: 'review', read: 'reading', write: 'writing' };
 
 function header(run: Run): string {
   const branch = run.branch === '' ? '' : `, branch ${run.branch}`;

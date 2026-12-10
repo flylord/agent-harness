@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Lane, Project, RunEvent, RunPhase } from '@harness/shared';
 import { openStore, type Store } from '../db/store.js';
+import { seedWorkflow } from '../db/testWorkflow.js';
 import { FakePmClient } from '../pm/fakeClient.js';
 import type { PmTask } from '../pm/client.js';
 import type { Outcome } from '../runner/parseClaude.js';
@@ -14,7 +15,7 @@ const LANE_LIST = 100;
 const IN_PROGRESS = 200;
 const IN_REVIEW = 300;
 
-const lane: Lane = { id: 1, pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', model: 'sonnet', effort: 'high', enabled: true };
+const lane: Lane = { id: 1, pmProjectId: 10, pmTaskListId: LANE_LIST, name: 'l', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null };
 const project: Project = {
   pmProjectId: 10,
   name: 'Proj',
@@ -58,7 +59,7 @@ let gitState: {
   agentBranch?: string;
 };
 let results: Partial<Record<RunPhase, Outcome | Error>>;
-let reports: Record<RunPhase, string>;
+let reports: Partial<Record<RunPhase, string>>;
 let reviewQueue: string[];
 let calls: { phase: RunPhase; options: RunClaudeOptions }[];
 
@@ -78,7 +79,7 @@ function deps(): Deps {
       const phase = phaseOf(o);
       calls.push({ phase, options: o });
       o.onEvent({ kind: 'assistant', text: 'radim', raw: { type: 'assistant' } });
-      const text = phase === 'review' && reviewQueue.length > 0 ? reviewQueue.shift()! : reports[phase];
+      const text = phase === 'review' && reviewQueue.length > 0 ? reviewQueue.shift()! : (reports[phase] ?? '');
       o.onEvent({ kind: 'result', text, raw: { type: 'result' } });
       const result = results[phase] ?? outcome();
       if (result instanceof Error) {
@@ -173,6 +174,8 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'harness-lane-'));
   store = openStore(join(dir, 'h.db'));
   store.upsertProject(project);
+  seedWorkflow(store, 10);
+
   pm = new FakePmClient();
   pm.taskLists.set(10, lists());
   pm.tasks.set(7, { ...task });

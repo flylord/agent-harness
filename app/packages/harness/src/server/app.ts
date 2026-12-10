@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import type { EventEmitter } from 'node:events';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { isEffort, isModel, type Project, type Run, type RunEvent } from '@harness/shared';
+import { type Project, type Run, type RunEvent } from '@harness/shared';
 import type { LaneInput, Store } from '../db/store.js';
 import type { PmClient } from '../pm/client.js';
 import { findCatalogPage } from '../catalog/findPage.js';
@@ -102,22 +102,26 @@ function parseProject(raw: unknown): Project {
 
 function parseLane(raw: unknown): Omit<LaneInput, 'id'> {
   const b = asBody(raw);
-  if (!isModel(b.model)) {
-    throw bad('Model must be opus, sonnet or haiku.');
+  const source = b.source ?? 'pm_list';
+  if (source !== 'pm_list' && source !== 'cron') {
+    throw bad('Source must be pm_list or cron.');
   }
-  if (!isEffort(b.effort)) {
-    throw bad('Effort must be low, medium, high, xhigh or max.');
-  }
+  const optionalText = (key: string): string | null => {
+    const v = b[key];
+    return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+  };
   if (b.enabled !== undefined && typeof b.enabled !== 'boolean') {
     throw bad('Field "enabled" must be true or false.');
   }
   return {
     pmProjectId: id(b, 'pmProjectId'),
-    pmTaskListId: id(b, 'pmTaskListId'),
     name: text(b, 'name'),
-    model: b.model,
-    effort: b.effort,
     enabled: b.enabled === true,
+    workflowId: id(b, 'workflowId'),
+    source,
+    pmTaskListId: b.pmTaskListId === undefined || b.pmTaskListId === null ? null : id(b, 'pmTaskListId'),
+    cron: optionalText('cron'),
+    cronInstructions: optionalText('cronInstructions'),
   };
 }
 
@@ -376,8 +380,8 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     }
   };
 
-  const ensureFreeList = (pmTaskListId: number, selfId: number | null): void => {
-    if (store.listLanes().some((l) => l.pmTaskListId === pmTaskListId && l.id !== selfId)) {
+  const ensureFreeList = (pmTaskListId: number | null, selfId: number | null): void => {
+    if (pmTaskListId !== null && store.listLanes().some((l) => l.pmTaskListId === pmTaskListId && l.id !== selfId)) {
       throw new HttpError(409, 'This list is already an agent list.');
     }
   };
@@ -465,8 +469,9 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const run = block ? store.getRun(block.runId) : null;
     const lane = run ? store.listLanes().find((l) => l.id === run.laneId) : undefined;
     const project = lane ? store.getProject(lane.pmProjectId) : null;
-    if (lane && project?.blockedListId) {
-      await pmCall(() => pm.moveTask(pmTaskId, lane.pmTaskListId));
+    const laneList = lane?.pmTaskListId ?? null;
+    if (laneList !== null && project?.blockedListId) {
+      await pmCall(() => pm.moveTask(pmTaskId, laneList));
     }
     store.unblock(pmTaskId);
     return reply.status(204).send();

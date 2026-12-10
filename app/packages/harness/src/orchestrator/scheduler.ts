@@ -29,13 +29,18 @@ export async function recoverLostRuns(deps: Deps): Promise<number> {
   const lanes = store.listLanes();
   for (const run of runs) {
     store.finishRun(run.id, 'lost', 'service restarted', null);
-    store.block(run.pmTaskId, run.id, 'service restarted');
+    const pmTaskId = run.pmTaskId;
+    if (pmTaskId === null) continue;
+    store.block(pmTaskId, run.id, 'service restarted');
     const lane = lanes.find((l) => l.id === run.laneId);
     if (!lane) continue;
     try {
-      await pm.moveTask(run.pmTaskId, store.getProject(lane.pmProjectId)?.blockedListId ?? lane.pmTaskListId);
+      const target = store.getProject(lane.pmProjectId)?.blockedListId ?? lane.pmTaskListId;
+      if (target !== null) {
+        await pm.moveTask(pmTaskId, target);
+      }
       await pm.addComment(
-        run.pmTaskId,
+        pmTaskId,
         `Run #${run.id} was stopped because the service restarted. The task is blocked until it is released in the monitor.`,
       );
     } catch (err) {
@@ -89,7 +94,7 @@ export class Scheduler {
   }
 
   private launch(lane: Lane): void {
-    const busy = new Set(this.deps.store.runningRuns().map((r) => r.pmTaskId));
+    const busy = new Set(this.deps.store.runningRuns().flatMap((r) => (r.pmTaskId === null ? [] : [r.pmTaskId])));
     const promise = runLaneOnce(this.deps, lane, busy)
       .then(() => undefined)
       .catch((err) => console.error(`lane ${lane.id} failed: ${message(err)}`))

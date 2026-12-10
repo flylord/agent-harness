@@ -11,12 +11,16 @@ const ALLOWED_TOOLS: Record<RunPhase, string[]> = {
   plan: [...READ_TOOLS, ...PM_TOOLS],
   implement: [...READ_TOOLS, 'Edit', 'Write', ...PM_TOOLS],
   review: [...READ_TOOLS, 'Write', 'Agent', ...PM_TOOLS],
+  read: [...READ_TOOLS, ...PM_TOOLS],
+  write: [...READ_TOOLS, 'Edit', 'Write', ...PM_TOOLS],
 };
 
 const DISALLOWED_TOOLS: Record<RunPhase, string[]> = {
   plan: [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'Write', 'NotebookEdit'],
   implement: DENIED_COMMANDS,
   review: [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'NotebookEdit'],
+  read: [...DENIED_COMMANDS, NO_COMMIT, 'Edit', 'Write', 'NotebookEdit'],
+  write: DENIED_COMMANDS,
 };
 
 export function buildClaudeArgs(o: {
