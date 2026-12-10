@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '@harness/shared';
 import type { PmComment, PmTask } from '../pm/client.js';
-import { IMPLEMENT_SYSTEM_APPEND, PLAN_SYSTEM_APPEND, REVIEW_SYSTEM_APPEND, buildFixPrompt, buildPrompt, buildReviewPrompt } from './prompt.js';
+import { IMPLEMENT_SYSTEM_APPEND, PLAN_SYSTEM_APPEND, REVIEW_SYSTEM_APPEND, buildFixPrompt, buildPrompt, buildReviewPrompt, buildStepPrompt, parseNoWork, agentSystemAppend, type StepPromptOptions } from './prompt.js';
+import type { Agent, LedgerEntry } from '@harness/shared';
 
 const task: PmTask = {
   id: 390,
@@ -132,5 +133,68 @@ describe('buildFixPrompt', () => {
     expect(p).toContain('Must fix:\nR1 x');
     expect(p).toContain('Should improve:\nnone listed');
     expect(p).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe('step prompts', () => {
+  const agent: Agent = { id: 1, name: 'Dev', instructions: 'Do the work.', model: 'sonnet', effort: 'medium', skill: null, mode: 'write' } as Agent;
+  const base: StepPromptOptions = {
+    source: { kind: 'task', task, comments: [] },
+    project,
+    ctx,
+    baseBranch: 'main',
+    agent,
+    loop: null,
+    firstOutput: null,
+    previousOutput: null,
+    checkOutput: null,
+  };
+
+  it('task source has title, id, description, comments', () => {
+    const p = buildStepPrompt({ ...base, source: { kind: 'task', task, comments: [{ id: 1, author: 'Ana', content: 'hello', createdAt: '2026-01-01' } as PmComment] } });
+    expect(p).toContain(task.name);
+    expect(p).toContain('390');
+    expect(p).toContain('Specifikacija');
+    expect(p).toContain('hello');
+  });
+
+  it('skill agent starts with the skill', () => {
+    const p = buildStepPrompt({ ...base, agent: { ...agent, skill: 'attack-review', mode: 'read' } });
+    expect(p.split('\n')[0]).toBe('/attack-review');
+    expect(p).not.toContain('since main');
+  });
+
+  it('outputs, loop and check only when set', () => {
+    const none = buildStepPrompt(base);
+    expect(none).not.toContain('Output of the first step:');
+    expect(none).not.toContain('The project check failed:');
+    const p = buildStepPrompt({ ...base, loop: { round: 2, max: 3 }, firstOutput: 'F', previousOutput: 'P', checkOutput: 'C' });
+    expect(p).toContain('This is round 2 of at most 3.');
+    expect(p).toContain('Output of the first step:\n\nF');
+    expect(p).toContain('Output of the previous step:\n\nP');
+    expect(p).toContain('The project check failed:\n\nC');
+  });
+
+  it('cron source has instructions, ledger and no_work line', () => {
+    const ledger = [{ id: 1, laneId: 1, runId: 1, createdAt: '2026-02-02', outcome: 'done', summary: 'did x', prUrl: 'http://pr/1', prState: 'open' } as LedgerEntry];
+    const p = buildStepPrompt({ ...base, source: { kind: 'cron', instructions: 'Check deps', ledger } });
+    expect(p).toContain('Check deps');
+    expect(p).toContain('2026-02-02, done, http://pr/1, open, did x');
+    expect(p).toContain('If there is nothing worth doing, end your final message with <no_work></no_work> and change nothing.');
+  });
+
+  it('write step names the commits', () => {
+    expect(buildStepPrompt(base)).toContain('The changes so far are the commits on branch main since main.');
+  });
+
+  it('parseNoWork', () => {
+    expect(parseNoWork('x <no_work></no_work>')).toBe(true);
+    expect(parseNoWork('x')).toBe(false);
+  });
+
+  it('agentSystemAppend adds read rule only for read', () => {
+    expect(agentSystemAppend(agent)).toContain('Do the work.');
+    expect(agentSystemAppend(agent)).not.toContain('Your final message is your output');
+    expect(agentSystemAppend({ ...agent, mode: 'read' })).toContain('Your final message is your output; the harness saves it.');
   });
 });
