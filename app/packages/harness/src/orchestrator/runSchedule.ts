@@ -7,6 +7,7 @@ import { agentOfStep, failure, newStepRun, runWorkflow } from './workflow.js';
 const LEDGER_REFRESH = 20;
 const LEDGER_PROMPT = 10;
 const SUMMARY_CHARS = 500;
+const UNKNOWN_PR_AFTER_MS = 7 * 24 * 3600 * 1000;
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -23,7 +24,10 @@ async function hasOpenPullRequest(deps: Deps, lane: Lane, root: string): Promise
         continue;
       }
     } catch (err) {
-      console.log(`lane ${lane.id}: could not read ${entry.prUrl}: ${message(err)}`);
+      console.error(`lane ${lane.id}: could not read ${entry.prUrl}: ${message(err)}`);
+      if (deps.now().getTime() - Date.parse(entry.createdAt) > UNKNOWN_PR_AFTER_MS) {
+        continue;
+      }
     }
     open = true;
   }

@@ -63,6 +63,7 @@ let results: Partial<Record<RunPhase, Outcome | Error>>;
 let reports: Partial<Record<RunPhase, string>>;
 let reviewQueue: string[];
 let calls: { phase: RunPhase; options: RunClaudeOptions }[];
+let writes: number;
 
 function phaseOf(o: RunClaudeOptions): RunPhase {
   const allowed = o.args[o.args.indexOf('--allowedTools') + 1] ?? '';
@@ -79,6 +80,9 @@ function deps(): Deps {
     runClaude: async (o) => {
       const phase = phaseOf(o);
       calls.push({ phase, options: o });
+      if (phase === 'implement') {
+        writes += 1;
+      }
       o.onEvent({ kind: 'assistant', text: 'radim', raw: { type: 'assistant' } });
       const text = phase === 'review' && reviewQueue.length > 0 ? reviewQueue.shift()! : (reports[phase] ?? '');
       o.onEvent({ kind: 'result', text, raw: { type: 'result' } });
@@ -129,7 +133,7 @@ function deps(): Deps {
       headCommit: async () => {
         const n = gitCalls.filter((c) => c === 'head').length;
         gitCalls.push('head');
-        return gitState.heads[n] ?? `h${n + 1}`;
+        return gitState.heads[n] ?? `h${writes}`;
       },
       startTaskBranch: async (_p, base, branch) => {
         gitCalls.push(`start ${base} ${branch}`);
@@ -197,6 +201,7 @@ beforeEach(() => {
   };
   reviewQueue = [];
   calls = [];
+  writes = 0;
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -248,7 +253,7 @@ describe('runLaneOnce', () => {
     const c = comments()[1]!;
     expect(c).toContain(`Run #${run!.id} (Attack reviewer)`);
     expect(c).toContain(`directory /repo, branch ${BRANCH}`);
-    expect(c).toContain('Commit: h3');
+    expect(c).toContain('Commit: h1');
     expect(c).toContain('Pull request: https://github.com/o/r/pull/5');
     expect(c).toContain('Review: READY after 1 of 3');
     expect(c).toContain(`docs/reviews/run-${run!.id - 2}-step-2-loop-1.md`);
@@ -263,8 +268,12 @@ describe('runLaneOnce', () => {
       'snapshot',
       'gitignore docs/reviews/',
       'commit chore: ignore docs/reviews/ (#7)',
+      'head',
+      'branch /repo',
       'protected',
       'hasChanges',
+      'branch /repo',
+      'head',
       'head',
       'protected',
       'branch /repo',
@@ -272,8 +281,12 @@ describe('runLaneOnce', () => {
       'protected',
       'commit agent: Dodaj dugme (#7)',
       'head',
+      'head',
+      'branch /repo',
       'protected',
       'hasChanges',
+      'branch /repo',
+      'head',
       'head',
       `push ${BRANCH}`,
       `pr main ${BRANCH} Dodaj dugme`,
@@ -453,7 +466,7 @@ describe('runLaneOnce', () => {
   });
 
   it('first development without any commit fails', async () => {
-    gitState.heads = ['same', 'same'];
+    gitState.heads = ['p', 'p', 'same', 'same'];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(phases()).toEqual(['plan', 'implement']);
     expect(run?.error).toBe('the agent did not change any file');
@@ -462,7 +475,7 @@ describe('runLaneOnce', () => {
 
   it('a fix cycle without new commits is allowed', async () => {
     reviewQueue = [MINOR, READY];
-    gitState.heads = ['a', 'b', 'b', 'b', 'b'];
+    gitState.heads = ['p', 'p', 'a', 'b', 'b', 'b', 'b', 'b', 'b', 'b'];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(run?.status).toBe('succeeded');
   });
@@ -532,6 +545,26 @@ describe('runLaneOnce', () => {
     gitState.changes = [false, false, true, true];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(run?.error).toContain('the review changed files');
+  });
+
+  it('a review that commits fails', async () => {
+    gitState.heads = ['p', 'p', 'a', 'b', 'b', 'c'];
+    const run = await runLaneOnce(deps(), lane, new Set());
+    expect(run?.error).toContain('the review committed or switched branch');
+    expect(gitCalls.some((c) => c.startsWith('push'))).toBe(false);
+  });
+
+  it('a planning run that switches branch fails', async () => {
+    const d = deps();
+    const branch = d.git.currentBranch;
+    let n = 0;
+    d.git.currentBranch = async (root) => {
+      n += 1;
+      return n === 3 ? 'other' : branch(root);
+    };
+    const run = await runLaneOnce(d, lane, new Set());
+    expect(phases()).toEqual(['plan']);
+    expect(run?.error).toContain('the planning run committed or switched branch');
   });
 
   it('commit failing is a failure with block', async () => {

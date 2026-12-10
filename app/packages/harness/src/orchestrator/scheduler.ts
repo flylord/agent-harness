@@ -84,7 +84,8 @@ export class Scheduler {
     const enabledProjects = new Set(store.listProjects().filter((p) => p.enabled).map((p) => p.pmProjectId));
     const lanes = store.listLanes();
     const projectsInFlight = new Set([...this.inFlight.keys()].map((id) => lanes.find((l) => l.id === id)?.pmProjectId));
-    for (const lane of lanes) {
+    const ordered = [...lanes.filter((l) => l.source === 'cron'), ...lanes.filter((l) => l.source !== 'cron')];
+    for (const lane of ordered) {
       if (!lane.enabled || !enabledProjects.has(lane.pmProjectId)) {
         continue;
       }

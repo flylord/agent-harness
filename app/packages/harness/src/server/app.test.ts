@@ -166,6 +166,12 @@ describe('workflows', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/workflows/${id}` })).statusCode).toBe(204);
   });
 
+  it('rejects duplicate step positions', async () => {
+    const steps = [1, 1].map((position) => ({ ...stepBody, position }));
+    const res = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, steps } });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('accepts step positions starting at 0 and rejects negative ones', async () => {
     const steps = [0, 1, 2].map((position) => ({ ...stepBody, position }));
     const created = await app.inject({ method: 'POST', url: '/api/workflows', payload: { ...workflowBody, steps } });
@@ -265,6 +271,17 @@ describe('lanes', () => {
   it('rejects a lane without a workflow', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/lanes', payload: { ...laneBody, workflowId: undefined } });
     expect(res.statusCode).toBe(400);
+  });
+
+  it('clears the PM list when a lane becomes cron and the cron fields when it becomes a PM list', async () => {
+    const created = await app.inject({ method: 'POST', url: '/api/lanes', payload: laneBody });
+    const laneId = created.json().id;
+    const toCron = await app.inject({ method: 'PUT', url: `/api/lanes/${laneId}`, payload: { source: 'cron', cron: '0 3 * * *', cronInstructions: 'Pocisti' } });
+    expect(toCron.statusCode).toBe(200);
+    expect(toCron.json()).toMatchObject({ source: 'cron', pmTaskListId: null });
+    const back = await app.inject({ method: 'PUT', url: `/api/lanes/${laneId}`, payload: { source: 'pm_list', pmTaskListId: laneBody.pmTaskListId } });
+    expect(back.statusCode).toBe(200);
+    expect(back.json()).toMatchObject({ source: 'pm_list', cron: null, cronInstructions: null });
   });
 
   it('returns a valid lane from GET', async () => {

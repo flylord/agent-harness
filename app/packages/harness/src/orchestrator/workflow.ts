@@ -102,7 +102,7 @@ function questionsOf(result: PhaseResult): Verdict | null {
   return questions === null ? null : { kind: 'questions', questions };
 }
 
-async function afterRead(c: WorkflowRunContext, label: string, runId: number, result: PhaseResult, checkOutput: string | null): Promise<Verdict | null> {
+async function afterRead(c: WorkflowRunContext, label: string, runId: number, result: PhaseResult, checkOutput: string | null, startHead: string, startBranch: string): Promise<Verdict | null> {
   const outcomeVerdict = judgeOutcome(c.deps, runId, result.outcome);
   if (outcomeVerdict !== null && outcomeVerdict.kind !== 'failure') {
     return outcomeVerdict;
@@ -113,6 +113,10 @@ async function afterRead(c: WorkflowRunContext, label: string, runId: number, re
   }
   if (await c.deps.git.hasChanges(c.root)) {
     return failure(`the ${label} changed files in the project root. Clean the project root by hand before unblocking the task.`, checkOutput);
+  }
+  const branch = await c.deps.git.currentBranch(c.root);
+  if (branch !== startBranch || (await c.deps.git.headCommit(c.root)) !== startHead) {
+    return failure(`the ${label} committed or switched branch in the project root. Clean the project root by hand before unblocking the task.`, checkOutput);
   }
   return questionsOf(result) ?? outcomeVerdict;
 }
@@ -205,7 +209,8 @@ export async function runWorkflow(c: WorkflowRunContext): Promise<WorkflowResult
     const checkOutput = state.check === null ? null : state.check.output;
     let result: PhaseResult = { outcome: emptyOutcome(), report: '' };
     try {
-      const startHead = agent.mode === 'write' ? await deps.git.headCommit(c.root) : '';
+      const startHead = await deps.git.headCommit(c.root);
+      const startBranch = agent.mode === 'read' ? await deps.git.currentBranch(c.root) : '';
       const prompt = buildStepPrompt({
         source: c.source,
         project: c.project,
@@ -222,7 +227,7 @@ export async function runWorkflow(c: WorkflowRunContext): Promise<WorkflowResult
       let review: ReviewResult | null = null;
       if (agent.mode === 'read') {
         const label = firstWriteDone ? 'review' : 'planning run';
-        const verdict = await afterRead(c, label, run.id, result, checkOutput);
+        const verdict = await afterRead(c, label, run.id, result, checkOutput, startHead, startBranch);
         if (verdict !== null) {
           return { kind: 'stop', run, verdict, outcome: result.outcome, report: result.report };
         }

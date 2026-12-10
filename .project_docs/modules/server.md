@@ -21,7 +21,7 @@ Fastify server za API, SSE tok događaja i statički monitor.
 
 ## Agenti, workflowi i okidači
 
-`parseAgent`, `parseWorkflow` i `validateLane` u `app.ts` validiraju telo; workflow prolazi `validateWorkflow`, cron linija `isValidCron`. Brisanje agenta koji koristi korak ili workflowa koji koristi linija daje 409. `POST /api/lanes/:id/run` zove `scheduler.runNow`.
+`parseAgent`, `parseWorkflow` i `validateLane` u `app.ts` validiraju telo; workflow prolazi `validateWorkflow`, cron linija `isValidCron`. Dva koraka sa istom pozicijom daju 400. `parseLane` za cron liniju postavlja `pmTaskListId` na null, a za `pm_list` liniju `cron` i `cronInstructions` na null. Brisanje agenta koji koristi korak ili workflowa koji koristi linija daje 409. `POST /api/lanes/:id/run` zove `scheduler.runNow`.
 
 ## SSE (`streamRun`)
 

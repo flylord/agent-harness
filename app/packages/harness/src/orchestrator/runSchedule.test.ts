@@ -31,6 +31,7 @@ let heads: string[];
 let dirty: boolean;
 let prStates: Record<string, 'OPEN' | 'MERGED' | 'CLOSED'>;
 let prompts: string[];
+let prError: boolean;
 const firedAt = new Date(2026, 11, 10, 3, 0);
 
 function outcome(): Outcome {
@@ -64,6 +65,9 @@ function deps(): Deps {
       },
       pullRequestState: async (_p, url) => {
         gitCalls.push(`state ${url}`);
+        if (prError) {
+          throw new Error('gh failed');
+        }
         return prStates[url] ?? 'OPEN';
       },
       writeReport: async () => undefined,
@@ -97,6 +101,7 @@ beforeEach(() => {
   dirty = false;
   prStates = {};
   prompts = [];
+  prError = false;
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
 });
 
@@ -116,6 +121,26 @@ describe('runScheduleOnce', () => {
     expect(store.listRuns(10)).toHaveLength(0);
     expect(gitCalls).toEqual(['state https://github.com/o/r/pull/1']);
     expect(pmCalls()).toBe(0);
+  });
+
+  it('logs a gh error each slot and keeps skipping for a recent open pull request', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    seedPr('OPEN');
+    prError = true;
+    expect(await runScheduleOnce(deps(), lane, firedAt)).toBeNull();
+    expect(await runScheduleOnce(deps(), lane, firedAt)).toBeNull();
+    expect(err).toHaveBeenCalledTimes(2);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('gh failed'));
+    expect(store.listLedger(lane.id, 10)[0]!.prState).toBe('OPEN');
+    expect(store.listRuns(10)).toHaveLength(0);
+  });
+
+  it('runs when a gh error persists for a pull request older than 7 days', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    store.addLedger({ laneId: lane.id, runId: 0, createdAt: '2026-12-02T03:00:00.000Z', outcome: 'pr', summary: 'staro', prUrl: 'https://github.com/o/r/pull/1', prState: 'OPEN' });
+    prError = true;
+    expect(await runScheduleOnce(deps(), lane, firedAt)).not.toBeNull();
+    expect(store.listLedger(lane.id, 10).find((e) => e.runId === 0)!.prState).toBe('OPEN');
   });
 
   it('runs once the earlier pull request is merged and records the new state', async () => {

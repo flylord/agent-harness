@@ -121,9 +121,9 @@ function parseLane(raw: unknown): Omit<LaneInput, 'id'> {
     enabled: b.enabled === true,
     workflowId: id(b, 'workflowId'),
     source,
-    pmTaskListId: b.pmTaskListId === undefined || b.pmTaskListId === null ? null : id(b, 'pmTaskListId'),
-    cron: optionalText('cron'),
-    cronInstructions: optionalText('cronInstructions'),
+    pmTaskListId: source === 'cron' || b.pmTaskListId === undefined || b.pmTaskListId === null ? null : id(b, 'pmTaskListId'),
+    cron: source === 'cron' ? optionalText('cron') : null,
+    cronInstructions: source === 'cron' ? optionalText('cronInstructions') : null,
   };
 }
 
@@ -182,6 +182,9 @@ function parseWorkflow(raw: unknown): Omit<WorkflowInput, 'id'> {
       saveReport: flag(o, 'saveReport'),
     };
   });
+  if (new Set(steps.map((s) => s.position)).size !== steps.length) {
+    throw bad('Two steps have the same position.');
+  }
   return { pmProjectId: id(b, 'pmProjectId'), name: text(b, 'name'), maxLoops: b.maxLoops === undefined ? 3 : (b.maxLoops as number), steps };
 }
 

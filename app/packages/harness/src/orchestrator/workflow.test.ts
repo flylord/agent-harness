@@ -36,6 +36,7 @@ let written: { path: string; text: string }[];
 let checks: { ok: boolean; output: string }[];
 let changes: boolean[];
 let heads: string[];
+let head: number;
 let agents: Record<string, Agent>;
 
 const READY = '<verdict>READY</verdict>\n<must_fix></must_fix>\n<should_improve></should_improve>';
@@ -52,6 +53,9 @@ function deps(): Deps {
     pm,
     runClaude: async (o) => {
       const agent = agentOf(o);
+      if (agents[agent]!.mode === 'write') {
+        head += 1;
+      }
       calls.push({ agent, prompt: o.args.at(-1)!, model: o.args[o.args.indexOf('--model') + 1]! });
       const text = outputs[agent]!.length > 1 ? outputs[agent]!.shift()! : outputs[agent]![0]!;
       o.onEvent({ kind: 'result', text, raw: { type: 'result' } });
@@ -68,7 +72,7 @@ function deps(): Deps {
         return null;
       },
       ensureGitignoreLine: async () => false,
-      headCommit: async () => heads.shift() ?? `h${Math.random()}`,
+      headCommit: async () => heads.shift() ?? `h${head}`,
       startTaskBranch: async () => undefined,
       switchBranch: async () => undefined,
       pushBranch: async (_p, branch) => {
@@ -140,6 +144,7 @@ beforeEach(() => {
   checks = [];
   changes = [];
   heads = [];
+  head = 0;
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

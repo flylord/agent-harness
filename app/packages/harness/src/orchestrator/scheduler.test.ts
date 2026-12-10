@@ -50,7 +50,7 @@ function deps(): Deps {
       ensureGitignoreLine: async () => false,
       runCheck: async () => ({ ok: true, output: 'ok' }),
       commitIfChanged: async () => 'abc123',
-      headCommit: async () => `h${Math.random()}`,
+      headCommit: async () => `h${claudeCalls}`,
       startTaskBranch: async () => undefined,
       switchBranch: async () => undefined,
       pushBranch: async () => undefined,
@@ -326,13 +326,30 @@ describe('cron lanes', () => {
     await s.stop();
   });
 
-  it('records a fired slot even when the run is skipped and does not fire it again', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  it('runs a due cron lane before a PM lane of the same project', async () => {
     store.setProjectEnabled(10, true);
     nowValue = at(3, 1);
     addLane();
+    addCron();
+    const s = new Scheduler(deps());
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(1);
+    expect(store.runningRuns().filter((r) => r.pmTaskId === null)).toHaveLength(1);
+    release(done);
+    await s.stop();
+  });
+
+  it('records a fired slot even when the run is skipped and does not fire it again', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    store.setProjectEnabled(10, true);
+    nowValue = at(2, 0);
+    addLane();
     const cron = addCron();
     const s = new Scheduler(deps());
+    await s.tick();
+    await flush();
+    nowValue = at(3, 1);
     await s.tick();
     await flush();
     expect(store.lastCronFire(cron.id)).toBe(at(3, 0).toISOString());
