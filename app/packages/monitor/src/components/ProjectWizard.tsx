@@ -133,7 +133,7 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
                 disabled={project !== undefined}
               />
             </Field>
-            <Field label="Path to the local git repo" hint="The agent works in a separate folder inside this repo and does not touch your files.">
+            <Field label="Path to the local git repo" hint="The agent works in this repo on its own branch for each task. The repo must be clean before each run.">
               <input className={`${input} font-mono`} value={v.repoPath} onChange={(e) => set({ repoPath: e.target.value })} placeholder="/home/user/projects/name" />
             </Field>
             <Field label="Base branch" hint="The branch the agent creates its own branch from for each task.">

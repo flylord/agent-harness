@@ -60,7 +60,7 @@ export function ProjectsPage(): ReactElement {
   return (
     <div className="space-y-8">
       <p className="max-w-3xl text-base">
-        The agent takes tasks on its own from the PM list you assign to it. It plans first and asks when the task is unclear, then works in the project root, runs a review and commits on the checked out branch before it moves the task to your review list.
+        The agent takes tasks on its own from the PM list you assign to it. It plans first and asks when the task is unclear, then works in the project root on a branch for the task, runs a review, pushes the branch and opens a pull request before it moves the task to your review list. You merge it.
       </p>
       <AgentStatusBanner />
       <div className="space-y-4">
