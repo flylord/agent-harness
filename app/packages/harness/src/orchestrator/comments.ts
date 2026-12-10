@@ -7,7 +7,7 @@ const PHASE_NAMES: Record<Run['phase'], string> = { plan: 'planning', implement:
 
 function header(run: Run): string {
   const branch = run.branch === '' ? '' : `, branch ${run.branch}`;
-  return `Run #${run.id} (${PHASE_NAMES[run.phase]}), model ${run.model}, effort ${run.effort}, directory ${run.worktreePath}${branch}.`;
+  return `Run #${run.id} (${run.stepName ?? PHASE_NAMES[run.phase]}), model ${run.model}, effort ${run.effort}, directory ${run.worktreePath}${branch}.`;
 }
 
 function head(text: string, max: number): string {

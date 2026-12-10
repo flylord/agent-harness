@@ -38,9 +38,6 @@ function deps(): Deps {
     pm,
     runClaude: () => {
       claudeCalls += 1;
-      if (claudeCalls > 1) {
-        return Promise.resolve({ status: 'failed', error: 'later step', costUsd: 0, resetsAt: null, sessionId: 's' });
-      }
       return new Promise<Outcome>((resolve) => {
         release = resolve;
       });

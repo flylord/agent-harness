@@ -99,6 +99,7 @@ describe('step prompts', () => {
     firstOutput: null,
     previousOutput: null,
     checkOutput: null,
+    writeRan: false,
   };
 
   it('task source has title, id, description, comments', () => {
@@ -136,7 +137,12 @@ describe('step prompts', () => {
   });
 
   it('write step names the commits', () => {
-    expect(buildStepPrompt(base)).toContain('The changes so far are the commits on branch main since main.');
+    expect(buildStepPrompt(base)).toContain('The changes so far are the commits on branch main since main (git diff main...HEAD).');
+  });
+
+  it('a read step after a write step names the commits and the diff', () => {
+    const p = buildStepPrompt({ ...base, agent: { ...agent, skill: 'attack-review', mode: 'read' }, ctx: { root: '/tmp/repo', branch: 'agent/task-390-x' }, writeRan: true });
+    expect(p).toContain('The changes so far are the commits on branch agent/task-390-x since main (git diff main...HEAD).');
   });
 
   it('parseNoWork', () => {

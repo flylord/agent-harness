@@ -14,7 +14,7 @@ Sastavlja prompt i argumente, pokreće Claude Code CLI, prevodi stream-json izla
 
 ## Prompt
 
-`buildStepPrompt` pravi prompt koraka workflowa: `/<skill>` kao prvi red kad agent ima skill, projekat, root i granu, task (naslov, ID, opis, komentari od najstarijeg) ili kod crona uputstvo i ledger, za write agenta commite grane od bazne grane, krug petlje, izlaz prvog koraka, izlaz prethodnog koraka (sa putanjom izveštaja kad je sačuvan) i izlaz provere kad je pala.
+`buildStepPrompt` pravi prompt koraka workflowa: `/<skill>` kao prvi red kad agent ima skill, projekat, root i granu, task (naslov, ID, opis, komentari od najstarijeg) ili kod crona uputstvo i ledger, za write agenta i za svaki korak posle prvog write koraka commite grane od bazne grane (`git diff <base>...HEAD`), krug petlje, izlaz prvog koraka, izlaz prethodnog koraka (sa putanjom izveštaja kad je sačuvan) i izlaz provere kad je pala.
 
 System prompt (`agentSystemAppend`, preko `--append-system-prompt`) su zajednička pravila (rad bez nadzora, bez pusha, grana, prepisivanja istorije, SSH i izmena van radnog direktorijuma, `.mcp.json` i `.claude/`), uputstvo agenta, a za read agenta i pravilo da ne menja fajlove i da je završna poruka njegov izlaz.
 

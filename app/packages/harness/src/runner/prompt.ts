@@ -75,6 +75,7 @@ export interface StepPromptOptions {
   firstOutput: string | null;
   previousOutput: string | null;
   checkOutput: string | null;
+  writeRan: boolean;
 }
 
 function formatLedger(ledger: LedgerEntry[]): string {
@@ -115,8 +116,8 @@ export function buildStepPrompt(o: StepPromptOptions): string {
       'If there is nothing worth doing, end your final message with <no_work></no_work> and change nothing.',
     );
   }
-  if (o.agent.mode === 'write') {
-    parts.push(`The changes so far are the commits on branch ${o.ctx.branch} since ${o.baseBranch}.`);
+  if (o.agent.mode === 'write' || o.writeRan) {
+    parts.push(`The changes so far are the commits on branch ${o.ctx.branch} since ${o.baseBranch} (git diff ${o.baseBranch}...HEAD).`);
   }
   if (o.loop !== null) {
     parts.push(`This is round ${o.loop.round} of at most ${o.loop.max}.`);

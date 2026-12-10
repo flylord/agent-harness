@@ -102,7 +102,7 @@ function questionsOf(result: PhaseResult): Verdict | null {
   return questions === null ? null : { kind: 'questions', questions };
 }
 
-async function afterRead(c: WorkflowRunContext, agent: Agent, runId: number, result: PhaseResult, checkOutput: string | null): Promise<Verdict | null> {
+async function afterRead(c: WorkflowRunContext, label: string, runId: number, result: PhaseResult, checkOutput: string | null): Promise<Verdict | null> {
   const outcomeVerdict = judgeOutcome(c.deps, runId, result.outcome);
   if (outcomeVerdict !== null && outcomeVerdict.kind !== 'failure') {
     return outcomeVerdict;
@@ -112,7 +112,7 @@ async function afterRead(c: WorkflowRunContext, agent: Agent, runId: number, res
     return failure(protectedAfterReason(changed), checkOutput);
   }
   if (await c.deps.git.hasChanges(c.root)) {
-    return failure(`the ${agent.name} step changed files in the project root. Clean the project root by hand before unblocking the task.`, checkOutput);
+    return failure(`the ${label} changed files in the project root. Clean the project root by hand before unblocking the task.`, checkOutput);
   }
   return questionsOf(result) ?? outcomeVerdict;
 }
@@ -216,13 +216,18 @@ export async function runWorkflow(c: WorkflowRunContext): Promise<WorkflowResult
         firstOutput: index === 0 ? null : firstOutput,
         previousOutput: previousIsFirst ? null : previousOutput,
         checkOutput: state.check !== null && !state.check.ok ? state.check.output : null,
+        writeRan: firstWriteDone,
       });
       result = await runPhase(run, agent, prompt);
       let review: ReviewResult | null = null;
       if (agent.mode === 'read') {
-        const verdict = await afterRead(c, agent, run.id, result, checkOutput);
+        const label = firstWriteDone ? 'review' : 'planning run';
+        const verdict = await afterRead(c, label, run.id, result, checkOutput);
         if (verdict !== null) {
           return { kind: 'stop', run, verdict, outcome: result.outcome, report: result.report };
+        }
+        if (result.report.trim() === '') {
+          return { kind: 'stop', run, verdict: failure(`the ${label} returned no output`, checkOutput), outcome: result.outcome, report: result.report };
         }
       } else {
         const subject = round === 1 ? `agent: ${c.taskName}${suffix}` : `agent: fixes after review ${round - 1}, ${c.taskName}${suffix}`;
@@ -244,10 +249,11 @@ export async function runWorkflow(c: WorkflowRunContext): Promise<WorkflowResult
       if (c.source.kind === 'cron' && parseNoWork(result.report)) {
         return { kind: 'no_work', run, result };
       }
+      const output = agent.mode === 'read' ? (parsePlan(result.report) ?? result.report) : result.report;
       let reportPath: string | null = null;
       if (step.saveReport) {
         reportPath = `${REVIEWS_DIR}run-${firstRun.id}-step-${step.position}-loop-${round}.md`;
-        await deps.git.writeReport(c.root, reportPath, result.report);
+        await deps.git.writeReport(c.root, reportPath, output);
         c.emit(run.id, 'harness', `saved the output to ${reportPath}`);
       }
       if (step.isGate) {
@@ -260,15 +266,14 @@ export async function runWorkflow(c: WorkflowRunContext): Promise<WorkflowResult
       }
       const pmTaskId = c.pmTaskId;
       if (step.postComment && pmTaskId !== null) {
-        const text = parsePlan(result.report) ?? result.report;
-        await c.pmWrite(run.id, 'comment', () => deps.pm.addComment(pmTaskId, planComment(run, text)));
+        await c.pmWrite(run.id, 'comment', () => deps.pm.addComment(pmTaskId, planComment(run, output)));
       }
-      outputs.push(result.report);
+      outputs.push(output);
       if (index === 0) {
-        firstOutput = result.report;
+        firstOutput = output;
       }
       previousIsFirst = index === 0;
-      previousOutput = reportPath === null ? result.report : `${result.report}\n\nThe full output is saved at ${reportPath}.`;
+      previousOutput = reportPath === null ? output : `${output}\n\nThe full output is saved at ${reportPath}.`;
       return { kind: 'ok', run, result, review, reportPath };
     } catch (err) {
       return { kind: 'stop', run, verdict: failure(message(err), state.check === null ? null : state.check.output), outcome: result.outcome, report: result.report };
@@ -315,7 +320,10 @@ export async function runWorkflow(c: WorkflowRunContext): Promise<WorkflowResult
       const done = state.last!;
       const review = done.review!;
       gate = { ...review, reportPath: done.reportPath, rounds: round };
-      if (review.verdict === 'READY' || review.verdict === 'READY WITH MINOR IMPROVEMENTS') {
+      if (review.verdict === 'READY') {
+        break;
+      }
+      if (round === max && review.verdict === 'READY WITH MINOR IMPROVEMENTS') {
         break;
       }
       if (round === max) {
