@@ -70,7 +70,7 @@ Harness pušta `check_command` projekta i commituje, kao danas `afterDevelop`. P
 ### Petlja i kapija
 
 - Izlaz kapije mora da sadrži `<verdict>` sa READY, READY WITH MINOR IMPROVEMENTS ili NOT READY. Bez presude run pada.
-- READY i READY WITH MINOR IMPROVEMENTS izlaze iz petlje.
+- READY izlazi iz petlje. READY WITH MINOR IMPROVEMENTS ponavlja krug dok ima krugova, a posle poslednjeg kruga vodi u PR, kao danas.
 - NOT READY posle `max_loops` krugova: task iz PM liste se blokira bez PR-a, cron run se završava bez PR-a i upisuje u ledger.
 
 ### Pitanja
