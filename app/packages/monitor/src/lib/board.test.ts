@@ -7,12 +7,12 @@ const project: Project = {
   pmProjectId: 28, name: 'B2B', repoPath: '/x', baseBranch: 'master', checkCommand: null,
   inProgressListName: 'In Progress', inReviewListName: 'In Review', inProgressListId: 122, inReviewListId: 123,
 };
-const lane = (id: number, pmProjectId: number, pmTaskListId: number): Lane => ({ id, pmProjectId, pmTaskListId, name: `L${id}`, model: 'sonnet', effort: 'medium', enabled: true });
+const lane = (id: number, pmProjectId: number, pmTaskListId: number): Lane => ({ id, pmProjectId, pmTaskListId, name: `L${id}`, enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
 const lanes = [lane(1, 28, 200), lane(2, 28, 201), lane(9, 99, 300)];
 const list = (id: number, tasks: [number, number][]): PmTaskList => ({ id, name: `List ${id}`, finishedTask: false, tasks: tasks.map(([tid, position]) => ({ id: tid, name: `Task ${tid}`, position })) });
 const run = (id: number, laneId: number, pmTaskId: number, status: Run['status']): Run => ({
   id, laneId, pmTaskId, taskName: `Task ${pmTaskId}`, model: 'sonnet', effort: 'medium', status,
-  phase: 'implement', startedAt: '2026-12-09T10:00:00Z', finishedAt: null, error: null, branch: `agent/task-${pmTaskId}`, worktreePath: '/x', costUsd: null,
+  phase: 'implement', stepId: null, stepName: null, startedAt: '2026-12-09T10:00:00Z', finishedAt: null, error: null, branch: `agent/task-${pmTaskId}`, worktreePath: '/x', costUsd: null,
 });
 const block = (pmTaskId: number, runId: number): Block => ({ pmTaskId, runId, reason: 'pao', createdAt: '2026-12-09T10:00:00Z' });
 

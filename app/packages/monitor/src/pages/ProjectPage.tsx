@@ -1,16 +1,16 @@
 import { useState, type ReactElement } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Lane, Project } from '@harness/shared';
-import { AgentListForm } from '../components/AgentListForm';
+import type { Project } from '@harness/shared';
 import { BoardColumn } from '../components/BoardColumn';
 import { Select } from '../components/Select';
 import { ProjectWizard } from '../components/ProjectWizard';
-import { api, useBlocks, useLanes, usePmLists, useProjects, useRuns } from '../lib/api';
+import { api, ensureWorkflow, useBlocks, useLanes, usePmLists, useProjects, useRuns } from '../lib/api';
 import { classifyBoard } from '../lib/board';
 import { ProjectSwitch } from '../components/ProjectSwitch';
-import { button, checkbox, ErrorText, link, Loading, muted, PageHeader } from '../lib/ui';
+import { button, ErrorText, link, Loading, muted, PageHeader } from '../lib/ui';
 import { ProjectCatalog } from './ProjectCatalog';
+import { ProjectWorkflows } from './ProjectWorkflows';
 
 export function ProjectPage(): ReactElement {
   const id = Number(useParams().id);
@@ -21,9 +21,9 @@ export function ProjectPage(): ReactElement {
   const blocks = useBlocks();
   const project = projects.data?.find((p) => p.pmProjectId === id);
   const lists = usePmLists(project ? id : undefined);
-  const tab: 'board' | 'catalog' = useParams().tab === 'catalog' ? 'catalog' : 'board';
+  const tabParam = useParams().tab;
+  const tab: 'board' | 'catalog' | 'workflows' = tabParam === 'catalog' || tabParam === 'workflows' ? tabParam : 'board';
   const [wizard, setWizard] = useState(false);
-  const [laneForm, setLaneForm] = useState<{ lane?: Lane } | null>(null);
   const invalidate = (): void => {
     void queryClient.invalidateQueries({ queryKey: ['lanes'] });
     void queryClient.invalidateQueries({ queryKey: ['blocks'] });
@@ -36,16 +36,17 @@ export function ProjectPage(): ReactElement {
   const saveAgentList = useMutation({
     mutationFn: async (listId: number): Promise<void> => {
       const name = lists.data?.find((l) => l.id === listId)?.name ?? '';
-      const first = (lanes.data ?? []).find((l) => l.pmProjectId === id);
+      const first = (lanes.data ?? []).find((l) => l.pmProjectId === id && l.source === 'pm_list');
       if (first) {
         await api.updateLane(first.id, { pmTaskListId: listId, name });
       } else {
-        await api.createLane({ pmProjectId: id, pmTaskListId: listId, name, model: 'sonnet', effort: 'medium', enabled: true });
+        const workflowId = await ensureWorkflow(id);
+        await api.createLane({ pmProjectId: id, pmTaskListId: listId, name, workflowId, source: 'pm_list', cron: null, cronInstructions: null, enabled: true });
+        void queryClient.invalidateQueries({ queryKey: ['workflows', id] });
       }
     },
     onSuccess: invalidate,
   });
-  const toggle = useMutation({ mutationFn: (l: Lane) => api.updateLane(l.id, { enabled: !l.enabled }), onSuccess: invalidate });
 
   if (projects.isLoading) {
     return <Loading query={projects} />;
@@ -58,8 +59,9 @@ export function ProjectPage(): ReactElement {
     );
   }
   const projectLanes = (lanes.data ?? []).filter((l) => l.pmProjectId === id);
-  const listName = (listId: number): string => lists.data?.find((l) => l.id === listId)?.name ?? `#${listId}`;
-  const agentListNames = projectLanes.map((l) => listName(l.pmTaskListId)).join(', ') || 'agent';
+  const listLanes = projectLanes.filter((l) => l.source === 'pm_list');
+  const listName = (listId: number | null): string => lists.data?.find((l) => l.id === listId)?.name ?? `#${listId}`;
+  const agentListNames = listLanes.map((l) => listName(l.pmTaskListId)).join(', ') || 'agent';
 
   const listOptions = (lists.data ?? []).map((l) => ({ value: l.id, label: l.name }));
   const listPicker = (value: number | null | undefined, onPick: (listId: number | null) => void, allowNone = false): ReactElement => (
@@ -87,13 +89,13 @@ export function ProjectPage(): ReactElement {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <BoardColumn
           title="Waiting for agent"
-          list={listPicker(projectLanes[0]?.pmTaskListId, (v) => {
+          list={listPicker(listLanes[0]?.pmTaskListId, (v) => {
             if (v !== null) {
               saveAgentList.mutate(v);
             }
           })}
           intro="The agent takes tasks from the top, one at a time per list."
-          empty={projectLanes.length === 0 ? 'Add an agent list below the board.' : `Move a task to the ${agentListNames} list in the PM for the agent to pick it up.`}
+          empty={listLanes.length === 0 ? 'Add a PM list trigger in the Workflows tab.' : `Move a task to the ${agentListNames} list in the PM for the agent to pick it up.`}
           tasks={b.waiting}
         />
         <BoardColumn
@@ -145,37 +147,18 @@ export function ProjectPage(): ReactElement {
       </PageHeader>
       <nav className="flex gap-2 border-b border-gray-200 dark:border-gray-800">
         <Link to={`/projects/${id}`} className={tabClass(tab === 'board')}>Board</Link>
+        <Link to={`/projects/${id}/workflows`} className={tabClass(tab === 'workflows')}>Workflows</Link>
         <Link to={`/projects/${id}/catalog`} className={tabClass(tab === 'catalog')}>Catalog</Link>
       </nav>
-      {tab === 'catalog' ? (
-        <ProjectCatalog pmProjectId={id} />
-      ) : (
+      {tab === 'catalog' && <ProjectCatalog pmProjectId={id} />}
+      {tab === 'workflows' && <ProjectWorkflows project={project} lanes={projectLanes} />}
+      {tab === 'board' && (
         <>
           {board}
-          <ErrorText error={unblock.error ?? toggle.error ?? saveProjectList.error ?? saveAgentList.error} />
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Agent lists</h2>
-              <button type="button" className={button} onClick={() => setLaneForm({})}>Add another list</button>
-            </div>
-            <p className={`text-sm ${muted}`}>The agent takes tasks only from these lists. A disabled list is skipped.</p>
-            {projectLanes.length === 0 && <p className="text-sm text-amber-700 dark:text-amber-400">No lists yet. The agent takes nothing in this project.</p>}
-            {projectLanes.map((l) => (
-              <div key={l.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-800 dark:bg-gray-900">
-                <span className="font-medium">{listName(l.pmTaskListId)}</span>
-                <span className={muted}>{l.model} · effort {l.effort}</span>
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" className={checkbox} checked={l.enabled} onChange={() => toggle.mutate(l)} />
-                  Enabled
-                </label>
-                <button type="button" className={link} onClick={() => setLaneForm({ lane: l })}>Edit</button>
-              </div>
-            ))}
-          </section>
+          <ErrorText error={unblock.error ?? saveProjectList.error ?? saveAgentList.error} />
         </>
       )}
-      {wizard && <ProjectWizard project={project} lane={projectLanes[0]} onClose={() => setWizard(false)} />}
-      {laneForm && <AgentListForm project={project} lane={laneForm.lane} onClose={() => setLaneForm(null)} />}
+      {wizard && <ProjectWizard project={project} lane={listLanes[0]} onClose={() => setWizard(false)} />}
     </div>
   );
 }

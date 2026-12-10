@@ -1,4 +1,3 @@
-import type { Effort, Model } from '@harness/shared';
 import type { PmTaskList } from './api';
 
 export interface WizardValues {
@@ -9,8 +8,6 @@ export interface WizardValues {
   agentListId?: number;
   inProgressListId?: number;
   inReviewListId?: number;
-  model: Model;
-  effort: Effort;
   enabled: boolean;
 }
 
@@ -18,8 +15,6 @@ export const emptyWizard: WizardValues = {
   repoPath: '',
   baseBranch: 'master',
   checkCommand: '',
-  model: 'sonnet',
-  effort: 'medium',
   enabled: true,
 };
 

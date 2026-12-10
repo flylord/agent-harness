@@ -61,8 +61,8 @@ export function RunPage() {
           </div>
           <Card>
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
-              <dt className={muted}>Phase</dt>
-              <dd>{r.phase}</dd>
+              <dt className={muted}>Step</dt>
+              <dd>{r.stepName ?? r.phase}</dd>
               <dt className={muted}>Status</dt>
               <dd>
                 <StatusBadge status={r.status} />

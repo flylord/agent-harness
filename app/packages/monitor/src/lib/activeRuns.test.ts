@@ -3,10 +3,10 @@ import type { Lane, Project, Run, RunEvent } from '@harness/shared';
 import { groupActiveRuns, oneLine, tailEvents } from './activeRuns';
 
 const run = (id: number, laneId: number, status: Run['status'] = 'running', startedAt = `2026-12-09T10:0${id}:00Z`): Run => ({
-  id, phase: 'plan', laneId, pmTaskId: id, taskName: `T${id}`, model: 'sonnet', effort: 'high', status,
+  id, phase: 'plan', stepId: null, stepName: null, laneId, pmTaskId: id, taskName: `T${id}`, model: 'sonnet', effort: 'high', status,
   startedAt, finishedAt: null, error: null, branch: 'main', worktreePath: '/x', costUsd: null,
 });
-const lane = (id: number, pmProjectId: number): Lane => ({ id, pmProjectId, pmTaskListId: id, name: 'l', model: 'sonnet', effort: 'high', enabled: true });
+const lane = (id: number, pmProjectId: number): Lane => ({ id, pmProjectId, pmTaskListId: id, name: 'l', enabled: true, workflowId: 1, source: 'pm_list', cron: null, cronInstructions: null });
 const project = (pmProjectId: number, name: string): Project => ({
   pmProjectId, name, repoPath: '/x', baseBranch: 'main', checkCommand: null, inProgressListName: 'a', inReviewListName: 'b', inProgressListId: null, inReviewListId: null,
 });

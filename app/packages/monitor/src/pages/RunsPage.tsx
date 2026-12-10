@@ -35,7 +35,7 @@ export function RunsPage() {
               <tr>
                 <th className={th}>Task</th>
                 <th className={th}>Project</th>
-                <th className={th}>Phase</th>
+                <th className={th}>Step</th>
                 <th className={th}>Model and effort</th>
                 <th className={th}>Start</th>
                 <th className={th}>Duration</th>
@@ -49,15 +49,15 @@ export function RunsPage() {
                     <Link className={link} to={`/runs/${r.id}`}>
                       {r.taskName}
                     </Link>
-                    {PM_TASK_URL && (
+                    {PM_TASK_URL && r.pmTaskId !== null && (
                       <a className={`ml-2 text-xs hover:underline ${muted}`} href={PM_TASK_URL.replace('{id}', String(r.pmTaskId))} target="_blank" rel="noreferrer">
                         PM #{r.pmTaskId}
                       </a>
                     )}
-                    {!PM_TASK_URL && <span className={`ml-2 text-xs ${muted}`}>PM #{r.pmTaskId}</span>}
+                    {!PM_TASK_URL && r.pmTaskId !== null && <span className={`ml-2 text-xs ${muted}`}>PM #{r.pmTaskId}</span>}
                   </td>
                   <td className={td}>{laneProject.get(r.laneId) ?? 'deleted list'}</td>
-                  <td className={`${td} ${muted}`}>{r.phase}</td>
+                  <td className={`${td} ${muted}`}>{r.stepName ?? r.phase}</td>
                   <td className={`${td} ${muted}`}>
                     {r.model} / {r.effort}
                   </td>

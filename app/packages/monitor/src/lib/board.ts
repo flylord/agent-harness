@@ -51,7 +51,7 @@ export function classifyBoard(project: Project, lists: PmTaskList[], lanes: Lane
     board.working.push(make(task.id, task.name, { run: running.find((r) => r.pmTaskId === task.id) }));
   }
   for (const run of running) {
-    if (placed.has(run.pmTaskId)) {
+    if (run.pmTaskId === null || placed.has(run.pmTaskId)) {
       continue;
     }
     placed.add(run.pmTaskId);

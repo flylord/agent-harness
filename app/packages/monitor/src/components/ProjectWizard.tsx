@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Lane, Project } from '@harness/shared';
-import { api, usePmLists, useProjects } from '../lib/api';
+import { api, ensureWorkflow, usePmLists, useProjects } from '../lib/api';
 import { button, ErrorText, Field, input, primaryButton } from '../lib/ui';
 import { emptyWizard, stepErrors, type WizardValues } from '../lib/wizard';
 import { AgentFields, HINT_AGENT_LIST } from './AgentFields';
@@ -19,11 +19,9 @@ const fromExisting = (project?: Project, lane?: Lane): WizardValues =>
         repoPath: project.repoPath,
         baseBranch: project.baseBranch,
         checkCommand: project.checkCommand ?? '',
-        agentListId: lane?.pmTaskListId,
+        agentListId: lane?.pmTaskListId ?? undefined,
         inProgressListId: project.inProgressListId ?? undefined,
         inReviewListId: project.inReviewListId ?? undefined,
-        model: lane?.model ?? emptyWizard.model,
-        effort: lane?.effort ?? emptyWizard.effort,
         enabled: lane?.enabled ?? true,
       }
     : emptyWizard;
@@ -63,19 +61,14 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
         });
         void queryClient.invalidateQueries({ queryKey: ['projects'] });
       };
-      const body = {
-        pmProjectId: v.pmProjectId as number,
-        pmTaskListId: v.agentListId as number,
-        name: listName(v.agentListId),
-        model: v.model,
-        effort: v.effort,
-        enabled: v.enabled,
-      };
       const saveLane = async (): Promise<void> => {
+        const base = { pmTaskListId: v.agentListId as number, name: listName(v.agentListId), enabled: v.enabled };
         if (lane) {
-          await api.updateLane(lane.id, body);
+          await api.updateLane(lane.id, base);
         } else {
-          await api.createLane(body);
+          const workflowId = await ensureWorkflow(v.pmProjectId as number);
+          await api.createLane({ ...base, pmProjectId: v.pmProjectId as number, workflowId, source: 'pm_list', cron: null, cronInstructions: null });
+          void queryClient.invalidateQueries({ queryKey: ['workflows'] });
         }
       };
       await saveProject();
@@ -169,7 +162,7 @@ export function ProjectWizard({ project, lane, onClose }: { project?: Project; l
             </Field>
           </>
         )}
-        {step === 3 && <AgentFields model={v.model} effort={v.effort} enabled={v.enabled} onChange={set} />}
+        {step === 3 && <AgentFields enabled={v.enabled} onChange={set} />}
         {errors.length > 0 && (
           <ul className="list-inside list-disc text-sm text-red-600 dark:text-red-400">
             {errors.map((e) => <li key={e}>{e}</li>)}

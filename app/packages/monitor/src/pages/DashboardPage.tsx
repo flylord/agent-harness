@@ -23,8 +23,8 @@ function ActiveRunCard({ run, now }: { run: Run; now: number }): ReactElement {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-200 px-5 py-3 dark:border-gray-800">
         <span className={`size-2 rounded-full ${connected ? 'animate-pulse bg-green-500' : 'bg-amber-500'}`} />
         <span className="font-semibold text-gray-900 dark:text-white">{run.taskName}</span>
-        <span className={`text-xs ${muted}`}>PM #{run.pmTaskId}</span>
-        <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">{run.phase}</span>
+        {run.pmTaskId !== null && <span className={`text-xs ${muted}`}>PM #{run.pmTaskId}</span>}
+        <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">{run.stepName ?? run.phase}</span>
         <span className={`ml-auto text-xs ${muted}`}>
           {run.model} / {run.effort} · <span className="font-mono">{formatDuration(runDuration(run.startedAt, null, now))}</span>
         </span>

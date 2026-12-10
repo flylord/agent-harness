@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import type { CatalogJob, Effort, Lane, Model, Project, Run } from '@harness/shared';
+import { defaultSteps } from './workflowEdit';
+import type { Agent, CatalogJob, Lane, LaneSource, LedgerEntry, Project, Run, Workflow, WorkflowStep } from '@harness/shared';
 
 export interface PmProject {
   id: number;
@@ -33,11 +34,22 @@ export interface Block {
 
 export interface LaneBody {
   pmProjectId: number;
-  pmTaskListId: number;
   name: string;
-  model: Model;
-  effort: Effort;
   enabled: boolean;
+  workflowId: number;
+  source: LaneSource;
+  pmTaskListId: number | null;
+  cron: string | null;
+  cronInstructions: string | null;
+}
+
+export type AgentBody = Omit<Agent, 'id'>;
+
+export interface WorkflowBody {
+  pmProjectId: number;
+  name: string;
+  maxLoops: number;
+  steps: Omit<WorkflowStep, 'id' | 'workflowId'>[];
 }
 
 export class ApiError extends Error {
@@ -82,6 +94,16 @@ export const api = {
   createLane: (body: LaneBody) => request<Lane>('/api/lanes', { method: 'POST', body }),
   updateLane: (id: number, body: Partial<LaneBody>) => request<Lane>(`/api/lanes/${id}`, { method: 'PUT', body }),
   deleteLane: (id: number) => request<void>(`/api/lanes/${id}`, { method: 'DELETE' }),
+  ledger: (laneId: number) => request<LedgerEntry[]>(`/api/lanes/${laneId}/ledger`),
+  runLaneNow: (laneId: number) => request<{ ok: true }>(`/api/lanes/${laneId}/run`, { method: 'POST' }),
+  agents: () => request<Agent[]>('/api/agents'),
+  createAgent: (body: AgentBody) => request<Agent>('/api/agents', { method: 'POST', body }),
+  updateAgent: (id: number, body: AgentBody) => request<Agent>(`/api/agents/${id}`, { method: 'PUT', body }),
+  deleteAgent: (id: number) => request<void>(`/api/agents/${id}`, { method: 'DELETE' }),
+  workflows: (pmProjectId: number) => request<Workflow[]>(`/api/projects/${pmProjectId}/workflows`),
+  createWorkflow: (body: WorkflowBody) => request<Workflow>('/api/workflows', { method: 'POST', body }),
+  updateWorkflow: (id: number, body: WorkflowBody) => request<Workflow>(`/api/workflows/${id}`, { method: 'PUT', body }),
+  deleteWorkflow: (id: number) => request<void>(`/api/workflows/${id}`, { method: 'DELETE' }),
   projects: () => request<Project[]>('/api/projects'),
   projectCatalog: async (pmProjectId: number): Promise<{ markdown: string; file: string } | null> => {
     try {
@@ -123,3 +145,21 @@ export const usePmLists = (projectId: number | undefined) =>
     enabled: projectId !== undefined,
     refetchInterval: 10000,
   });
+export const useAgents = () => useQuery({ queryKey: ['agents'], queryFn: api.agents });
+export const useWorkflows = (pmProjectId: number) =>
+  useQuery({ queryKey: ['workflows', pmProjectId], queryFn: () => api.workflows(pmProjectId) });
+export const useLedger = (laneId: number) =>
+  useQuery({ queryKey: ['ledger', laneId], queryFn: () => api.ledger(laneId), refetchInterval: 10000 });
+
+export async function ensureWorkflow(pmProjectId: number): Promise<number> {
+  const existing = await api.workflows(pmProjectId);
+  if (existing.length > 0) {
+    return existing[0]!.id;
+  }
+  const steps = defaultSteps(await api.agents());
+  if (steps === null) {
+    throw new Error('The project has no workflow. Create one in the Workflows tab.');
+  }
+  const created = await api.createWorkflow({ pmProjectId, name: 'Default', maxLoops: 3, steps });
+  return created.id;
+}

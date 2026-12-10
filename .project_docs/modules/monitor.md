@@ -15,15 +15,16 @@ React SPA za praćenje i podešavanje harnessa. Sav tekst je na engleskom.
 
 ## Stranice
 
-Meni: Dashboard (`/`, i logo), Projects, RUN history, Settings. U UI tekstu se ne koriste pojmovi "linija" i "harness"; linija je "lista za agenta".
+Meni: Dashboard (`/`, i logo), Projects, Agents, RUN history, Settings. U UI tekstu se ne koriste pojmovi "linija" i "harness"; linija je "lista za agenta".
 
 | Ruta | Stranica | Sadržaj |
 | --- | --- | --- |
 | `/` | `DashboardPage` | Aktivni runovi (`status = running`) grupisani po projektu (`groupActiveRuns` u `lib/activeRuns.ts`). Kartica pokazuje task, PM #, fazu, model, trajanje i poslednjih 5 nepraznih događaja preko `useRunEvents`, svaki u jednom redu; klik otvara `/runs/:id` sa punim logom. Iznad je `AgentStatusBanner` |
 | `/projects` | `ProjectsPage` | Rečenica šta agent radi, `AgentStatusBanner` (status iz `agentStatus` sa razlogom i dugmetom), kartice projekata: bez liste za agenta "Nema liste za agenta" i "Nastavi" (`AgentListForm`), inače brojevi po kolonama table. "+ Dodaj projekat" otvara `ProjectWizard` |
-| `/projects/:id` | `ProjectPage` | Tabovi Tabla i Katalog. Tabla (`classifyBoard`): Waiting for agent, Working, In review, Blocked. U zaglavlju svake kolone bira se PM lista: Waiting menja listu prve linije (ili je pravi), Working i In review menjaju statusne liste projekta, Blocked menja `blockedListId` (None znači da task ostaje u listi linije). Kolona prikazuje sve taskove izabrane liste; Working dodaje i taskove sa `running` runom, Blocked i blokirane taskove van liste. Ispod: liste za agenta sa uključivanjem, izmenom i "Dodaj još jednu listu" |
-| `/runs` | `RunsPage` | Istorija rada: runovi sa projektom, osvežava se na 5 s |
-| `/runs/:id` | `RunPage` | Detalji runa (osvežava se na 3 s dok je `running`), uživo log, dugme za zaustavljanje |
+| `/projects/:id` | `ProjectPage` | Tabovi Board, Workflows (`/projects/:id/workflows`) i Catalog. Board (`classifyBoard`): Waiting for agent, Working, In review, Blocked. U zaglavlju svake kolone bira se PM lista: Waiting menja listu prvog `pm_list` okidača (ili ga pravi sa prvim workflowom projekta, a bez workflowa pravi "Default" preko `ensureWorkflow`), Working i In review menjaju statusne liste projekta, Blocked menja `blockedListId`. Kolona prikazuje sve taskove izabrane liste; Working dodaje i taskove sa `running` runom (cron runovi bez taska se preskaču), Blocked i blokirane taskove van liste |
+| `/agents` | `AgentsPage` | Tabela globalnih agenata (ime, model, effort, skill, režim); klik na red ili "Add agent" otvara modal sa textarea za uputstvo i brisanjem (409 ako agenta koristi workflow) |
+| `/runs` | `RunsPage` | Istorija rada: runovi sa projektom, osvežava se na 5 s. Kolona Step prikazuje `stepName`, inače fazu; PM # se ne prikazuje za cron run |
+| `/runs/:id` | `RunPage` | Detalji runa (Step: `stepName` ili faza) (osvežava se na 3 s dok je `running`), uživo log, dugme za zaustavljanje |
 | `/settings` | `SettingsPage` | Prekidač agenta, radno vreme, pauza, i blokirani taskovi čija je lista za agenta obrisana (`projectOfBlock` vraća `null`) |
 | `/lanes` | | Preusmerava na `/projects` |
 
@@ -44,7 +45,7 @@ Meni: Dashboard (`/`, i logo), Projects, RUN history, Settings. U UI tekstu se n
 
 ## Testovi
 
-`lib/useRunEvents.test.ts` (jsdom), `lib/agentStatus.test.ts`, `lib/board.test.ts`, `lib/wizard.test.ts`. Stranice nemaju testove.
+`lib/useRunEvents.test.ts` (jsdom), `lib/agentStatus.test.ts`, `lib/board.test.ts`, `lib/wizard.test.ts`, `lib/workflowEdit.test.ts`. Stranice nemaju testove.
 
 ## Prekidač po projektu
 
@@ -53,3 +54,13 @@ Meni: Dashboard (`/`, i logo), Projects, RUN history, Settings. U UI tekstu se n
 ## Katalog projekta
 
 Tab "Catalog" (`pages/ProjectCatalog.tsx`) prikazuje stranicu iz kataloga i dugme **Sync**. Sync zove `POST /api/projects/:id/catalog/sync`; harness (`catalog/sync.ts`, `CatalogSync`) pokreće `claude -p "/project-catalog <folder>"` sa sonnet modelom, cwd je koren agent-harness repoa, timeout 15 min. Dodatni system prompt unapred odobrava korak 4 skilla: menja se samo ono što je zastarelo, ostali tekst ostaje kako ga je Human napisao. Dok posao radi, tab osvežava stanje na 3 s. Novi projekat bez stranice u katalogu dobija sync automatski pri prvom čuvanju. Harness ne komituje katalog.
+
+## Workflows tab
+
+`pages/ProjectWorkflows.tsx`:
+
+- Lista workflowa projekta sa koracima u jednom redu, izmenom i brisanjem (409 ako ga koristi okidač).
+- Editor (`WorkflowEditor`): ime, `maxLoops`, za svaki korak izbor agenta, strelice gore i dole, checkbox Loop, radio Gate (samo za korak u petlji), PM comment i Report, uklanjanje; dodavanje koraka na kraj. Greška servera (`validateWorkflow`) stoji iznad Save.
+- Izmene koraka su čiste funkcije u `lib/workflowEdit.ts`: `moveStep`, `addStep`, `removeStep`, `toggleLoop` (uključenje proširuje blok petlje do koraka, isključenje skraćuje blok od tog koraka do kraja, a prvi korak petlje skida samo njega), `setGate` (jedna kapija); sve vraćaju nov niz sa `position` 0..n-1. `defaultSteps` slaže podrazumevani workflow od agenata Planer, Developer i Attack reviewer. Validaciju radi server.
+- Triggers: okidači projekta (`AgentListForm`: izvor PM list ili cron, workflow, lista ili ime, cron izraz i uputstvo, enabled). Cron okidač ima "Run now" (`POST /api/lanes/:id/run`) i tabelu ledgera (`GET /api/lanes/:id/ledger`, osvežava se na 10 s).
+- Model i effort su na agentu, ne na okidaču; `AgentFields` ima samo enabled. Čarobnjak pravi `pm_list` okidač sa `ensureWorkflow`.

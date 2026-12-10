@@ -5,11 +5,13 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectPage } from './pages/ProjectPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { AgentsPage } from './pages/AgentsPage';
 import { useTheme } from './lib/useTheme';
 
 const links = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/projects', label: 'Projects', end: false },
+  { to: '/agents', label: 'Agents', end: false },
   { to: '/runs', label: 'RUN history', end: false },
   { to: '/settings', label: 'Settings', end: false },
 ];
@@ -78,6 +80,7 @@ export function App() {
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/projects/:id/:tab" element={<ProjectPage />} />
+          <Route path="/agents" element={<AgentsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<p>Page does not exist.</p>} />
         </Routes>
