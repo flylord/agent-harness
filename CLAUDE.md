@@ -30,7 +30,7 @@ Lokalni Node/TypeScript servis koji uzima taskove iz project managera, pokreće 
 - Claude ne pravi grane i ne pushuje. Commit ide na master.
 - Bez komentara u kodu osim kad je neophodan, jedna linija.
 - Agent radi u root-u projekta, na grani taska `agent/task-<id>-<slug>` koju harness pravi od bazne grane projekta. Root mora biti čist pre runa, a u jednom projektu radi najviše jedan run.
-- Tok taska je kao u projektu kasa: planiranje, pa do 3 ciklusa razvoj i review skillom `attack-review`. Svaki sledeći razvoj ispravlja sve nalaze prethodnog reviewa. `READY` prekida cikluse ranije.
+- Tok taska je workflow projekta (agenti, koraci, petlja i kapija se podešavaju u monitoru), a podrazumevani je planiranje, pa do 3 ciklusa razvoja i review skillom `attack-review`. Svaki sledeći razvoj ispravlja sve nalaze prethodnog reviewa. `READY` prekida cikluse ranije.
 - Agent uvek commituje svoj rad posle svakog razvoja, na grani taska. Harness commituje ono što agent ostavi necommitovano, pa posao nikad ne ostaje necommitovan u root-u.
 - Kad task ide u pregled, harness pushuje granu taska i otvara pull request prema baznoj grani (`gh`). Bazna grana se nikad ne pushuje, a merge radi Human. `NOT READY` posle trećeg reviewa blokira task bez PR-a.
 - Claude agent ne sme da menja `.mcp.json` ni išta pod `.claude/` (hooks i MCP serveri se izvršavaju bez trust prompta): harness poredi te fajlove sa stanjem na početku runa, ne komituje ih i blokira task dok Human ručno ne očisti root projekta.

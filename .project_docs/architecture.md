@@ -9,7 +9,8 @@ flowchart LR
   GUI[Monitor SPA] -- HTTP / SSE --> S[Fastify server]
   S --> DB[(SQLite data/harness.db)]
   S -- validacija linija, liste --> PM[PM MCP server]
-  SCH[Scheduler, tick 120 s] --> RL[runLaneOnce]
+  SCH[Scheduler, tick 120 s] --> RL[runLaneOnce i runScheduleOnce]
+  RL --> WF[runWorkflow, koraci agenata]
   RL --> DB
   RL -- MCP --> PM
   RL --> GIT[git root, provera, commit]
@@ -30,8 +31,8 @@ flowchart LR
 
 ## Tok podataka
 
-- Scheduler za svaku uključenu liniju čiji projekat nema aktivan run zove `runLaneOnce` (vidi [modules/scheduler.md](modules/scheduler.md)).
-- `runLaneOnce` bira task, premešta ga u listu "u radu", čita root projekta, pokreće Claude za planiranje, implementaciju i review, sudi o ishodu i piše u PM i bazu (vidi [modules/run-lifecycle.md](modules/run-lifecycle.md)).
+- Scheduler za svaki uključen okidač (liniju) čiji projekat nema aktivan run zove `runLaneOnce` (PM lista) ili `runScheduleOnce` (cron, kad je termin dospeo); vidi [modules/scheduler.md](modules/scheduler.md).
+- `runLaneOnce` bira task, premešta ga u listu "u radu", čita root projekta, pokreće korake workflowa linije (svaki je Claude run agenta), sudi o ishodu i piše u PM i bazu (vidi [modules/run-lifecycle.md](modules/run-lifecycle.md)).
 - Svaki događaj runa ide u tabelu `run_events` i na `EventEmitter`; SSE ruta ih šalje GUI-ju (vidi [modules/server.md](modules/server.md)).
 - Otkazivanje ide preko baze: API postavlja `cancel_requested`, runner ga proverava svake sekunde.
 

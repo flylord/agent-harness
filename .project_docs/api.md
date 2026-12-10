@@ -29,7 +29,6 @@ Greške su JSON `{ "error": "<poruka>" }`. `HttpError` nosi svoj status; ostale 
 | POST | `/api/lanes` | 201. Validacija ispod |
 | PUT | `/api/lanes/:id` | Delimična izmena (spaja se sa postojećom), ista validacija |
 | DELETE | `/api/lanes/:id` | 204; 409 ako linija ima aktivan run |
-
 | GET | `/api/lanes/:id/ledger` | Dnevnik linije, najnoviji prvi (`?limit=`, najviše 500); 404 za nepoznatu liniju |
 | POST | `/api/lanes/:id/run` | `Scheduler.runNow`: 202 pokrenuto, 409 zauzeto, 404 nepoznata linija |
 

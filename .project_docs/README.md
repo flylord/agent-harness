@@ -1,16 +1,16 @@
 # agent-harness: projektna dokumentacija
 
-Lokalni Node/TypeScript servis. Na svaka 2 minuta prolazi kroz uključene linije, uzima prvi slobodan task iz zadate liste u project manageru (PM, preko MCP), pokreće Claude Code CLI u root-u projekta na grani taska kroz planiranje i do tri ciklusa razvoja i reviewa, pokreće proveru projekta, komituje posle svakog razvoja, pushuje granu, otvara pull request i premešta task u listu za pregled. Uz servis ide React monitor GUI koji isti proces servira na `127.0.0.1`.
+Lokalni Node/TypeScript servis. Na svaka 2 minuta prolazi kroz uključene linije, uzima prvi slobodan task iz zadate liste u project manageru (PM, preko MCP), pokreće Claude Code CLI u root-u projekta na grani taska kroz workflow projekta (podrazumevani je planiranje, pa do tri ciklusa razvoja i reviewa), pokreće proveru projekta, komituje posle svakog razvoja, pushuje granu, otvara pull request i premešta task u listu za pregled. Cron okidači pokreću workflow bez taska i otvaraju draft pull request. Uz servis ide React monitor GUI koji isti proces servira na `127.0.0.1`.
 
-Poslednja provera prema kodu: commit `8971ecb` (2026-12-09).
+Poslednja provera prema kodu: 2026-12-10, posle uvođenja agenata i workflowa.
 
 ## Delovi sistema
 
 | Deo | Putanja | Uloga |
 | --- | --- | --- |
 | harness | `app/packages/harness` | Scheduler, orkestracija runa, git, PM klijent, HTTP API, SQLite |
-| monitor | `app/packages/monitor` | React SPA: runovi, uživo log, linije, projekti, podešavanja |
-| shared | `app/packages/shared` | Zajednički tipovi (`Project`, `Lane`, `Run`, `RunEvent`) |
+| monitor | `app/packages/monitor` | React SPA: runovi, uživo log, agenti, workflowi i okidači, projekti, podešavanja |
+| shared | `app/packages/shared` | Zajednički tipovi (`Project`, `Lane`, `Agent`, `Workflow`, `Run`, `RunEvent`) |
 
 ## Sadržaj
 
@@ -39,12 +39,13 @@ Poslednja provera prema kodu: commit `8971ecb` (2026-12-09).
 
 ## Gde čitati pre izmene
 
+- Agenti, workflowi i okidači: `modules/run-lifecycle.md`, `modules/scheduler.md`, `modules/claude-runner.md`, `modules/monitor.md`
 - Logika runa ili statusi: `modules/run-lifecycle.md`, pa `workflows/task-to-review.md`
 - Kada se šta pokreće: `modules/scheduler.md`
 - Argumenti ili dozvole za Claude: `modules/claude-runner.md`, `security.md`
 - Git i root projekta: `modules/git-workspace.md`
 - API ili GUI: `api.md`, `modules/server.md`, `modules/monitor.md`
-- Šema baze: `database.md` (nema migracija, vidi tamo)
+- Šema baze: `database.md` (jedna migracija `migrateV2`, vidi tamo)
 - Servis i pokretanje: `deployment.md`, `configuration.md`
 
 ## Ostali dokumenti

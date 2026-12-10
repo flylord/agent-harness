@@ -3,7 +3,7 @@
 Sve stavke su uočene u kodu na commitu `8971ecb`.
 
 - **MCP config fajlovi se ne brišu.** `writeMcpConfig` pravi `data/mcp/run-<id>/mcp-config.json` sa `pmToken` za svaki run, i ništa ga posle ne uklanja.
-- **Nema migracija baze.** Šema se primenjuje samo sa `CREATE TABLE IF NOT EXISTS`.
+- **Nema opšteg sistema migracija baze.** Šema se primenjuje sa `CREATE TABLE IF NOT EXISTS`, uz nekoliko `ALTER TABLE` u `openStore` i jednokratni `migrateV2` (agenti i workflowi).
 - **Istorija raste neograničeno.** `runs` i `run_events` se nikad ne čiste.
 - **Commit može pokupiti tuđe izmene.** Root mora biti čist pre planiranja, ali izmene koje Human napravi u projektu dok agent radi ulaze u commit taska.
 - **Review može menjati fajlove pa ih vratiti.** Harness posle reviewa odbija root sa izmenama, ali ne vidi izmenu koju je review sam vratio pre kraja.

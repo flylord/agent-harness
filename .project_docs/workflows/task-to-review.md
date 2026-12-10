@@ -1,6 +1,6 @@
 # Od taska do pregleda
 
-Tok kroz scheduler, run, git, Claude i PM. Detalji su u modulima na koje se upućuje.
+Tok kroz scheduler, run, git, Claude i PM, za podrazumevani workflow projekta (Planer, pa petlja Developer i Attack reviewer). Drugi workflow menja korake, ne okvir. Detalji su u modulima na koje se upućuje.
 
 ```mermaid
 sequenceDiagram
