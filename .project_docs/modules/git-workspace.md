@@ -6,7 +6,7 @@
 
 ## Ključni fajl
 
-`app/packages/harness/src/git/workspace.ts`: `currentBranch`, `headCommit`, `hasChanges`, `ensureGitignoreLine`, `protectedSnapshot`, `protectedChanges`, `runCheck`, `commitAll`, `commitIfChanged`, `taskBranchName`, `startTaskBranch`, `switchBranch`, `pushBranch`, `openPullRequest`.
+`app/packages/harness/src/git/workspace.ts`: `currentBranch`, `headCommit`, `hasChanges`, `ensureGitignoreLine`, `protectedSnapshot`, `protectedChanges`, `runCheck`, `commitAll`, `commitIfChanged`, `taskBranchName`, `cronBranchName`, `startTaskBranch`, `switchBranch`, `pushBranch`, `openPullRequest`, `pullRequestState`.
 
 Sve funkcije traže da putanja bude koren repoa (`assertToplevel`) i pokreću git bez `GIT_*` promenljivih, sa `core.hooksPath=/dev/null` i praznim `core.fsmonitor`.
 
@@ -52,6 +52,10 @@ Postojeća grana: `git switch <grana>`. Nova: `git switch -c <grana> <bazna gran
 
 `commitAll` samo kad `hasChanges` vidi izmene van zaštićenih putanja, inače `null`.
 
-## `pushBranch(path, branch)` i `openPullRequest(path, baseBranch, branch, title, body)`
+## `cronBranchName(workflowName, at)`
 
-`git push -u origin refs/heads/<grana>:refs/heads/<grana>`. Bazna grana se nikad ne pushuje. `openPullRequest` preko `gh` vraća URL otvorenog PR-a te grane ako postoji, inače radi `gh pr create --base --head --title --body`. `gh` mora biti na `PATH`-u servisa i prijavljen (`gh auth status`).
+`agent/<slug>-<YYYYMMDD-HHmm>` po lokalnom vremenu termina, slug kao kod `taskBranchName`; prazan slug daje `agent/cron-<datum>`.
+
+## `pushBranch(path, branch)` i `openPullRequest(path, baseBranch, branch, title, body, draft = false)`
+
+`git push -u origin refs/heads/<grana>:refs/heads/<grana>`. Bazna grana se nikad ne pushuje. `openPullRequest` preko `gh` vraća URL otvorenog PR-a te grane ako postoji, inače radi `gh pr create --base --head --title --body`, uz `--draft` kad je `draft` true (cron runovi). `pullRequestState(path, url)` vraća `OPEN`, `MERGED` ili `CLOSED` preko `gh pr view <url> --json state`. `gh` mora biti na `PATH`-u servisa i prijavljen (`gh auth status`).

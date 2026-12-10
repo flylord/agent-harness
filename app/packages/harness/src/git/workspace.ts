@@ -317,16 +317,27 @@ export async function initRepo(path: string, baseBranch: string, remoteUrl: stri
   }
 }
 
-export function taskBranchName(taskId: number, taskName: string): string {
-  const slug = taskName
+function branchSlug(name: string): string {
+  return name
     .replace(/[đĐ]/g, 'dj')
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, 40)
     .replace(/^-+|-+$/g, '');
+}
+
+export function taskBranchName(taskId: number, taskName: string): string {
+  const slug = branchSlug(taskName);
   return slug === '' ? `agent/task-${taskId}` : `agent/task-${taskId}-${slug}`;
+}
+
+export function cronBranchName(workflowName: string, at: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const stamp = `${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;
+  const slug = branchSlug(workflowName);
+  return slug === '' ? `agent/cron-${stamp}` : `agent/${slug}-${stamp}`;
 }
 
 export async function startTaskBranch(path: string, baseBranch: string, branch: string): Promise<void> {
@@ -373,14 +384,22 @@ async function gh(cwd: string, args: string[]): Promise<string> {
   }
 }
 
-export async function openPullRequest(path: string, baseBranch: string, branch: string, title: string, body: string): Promise<string> {
+export async function openPullRequest(path: string, baseBranch: string, branch: string, title: string, body: string, draft = false): Promise<string> {
   await assertToplevel(path);
   const existing = await gh(path, ['pr', 'list', '--head', branch, '--state', 'open', '--json', 'url', '--jq', '.[0].url // ""']);
   if (existing !== '') {
     return existing;
   }
-  const out = await gh(path, ['pr', 'create', '--base', baseBranch, '--head', branch, '--title', title, '--body', body]);
+  const out = await gh(path, ['pr', 'create', '--base', baseBranch, '--head', branch, '--title', title, '--body', body, ...(draft ? ['--draft'] : [])]);
   return out.split('\n').at(-1) ?? out;
+}
+
+export async function pullRequestState(path: string, url: string): Promise<'OPEN' | 'MERGED' | 'CLOSED'> {
+  const state = await gh(path, ['pr', 'view', url, '--json', 'state', '--jq', '.state']);
+  if (state !== 'OPEN' && state !== 'MERGED' && state !== 'CLOSED') {
+    throw new Error(`unknown pull request state "${state}" for ${url}`);
+  }
+  return state;
 }
 
 export async function writeReport(root: string, relativePath: string, text: string): Promise<void> {

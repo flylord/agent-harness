@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commitAll, commitIfChanged, currentBranch, ensureGitignoreLine, hasChanges, headCommit, protectedChanges, protectedSnapshot, pushBranch, runCheck, startTaskBranch, switchBranch, taskBranchName } from './workspace.js';
+import { chmodSync } from 'node:fs';
+import { commitAll, commitIfChanged, cronBranchName, currentBranch, openPullRequest, pullRequestState, ensureGitignoreLine, hasChanges, headCommit, protectedChanges, protectedSnapshot, pushBranch, runCheck, startTaskBranch, switchBranch, taskBranchName } from './workspace.js';
 
 let repo: string;
 
@@ -364,5 +365,41 @@ describe('task branches', () => {
 
   it('push without origin fails with the git message', async () => {
     await expect(pushBranch(repo, 'main')).rejects.toThrow(/origin/);
+  });
+});
+
+describe('cron branches and pull requests', () => {
+  let bin: string;
+  let oldPath: string | undefined;
+
+  beforeEach(() => {
+    bin = mkdtempSync(join(tmpdir(), 'harness-gh-'));
+    const script = `#!/bin/sh\necho "$@" >> "${bin}/calls"\ncase "$1 $2" in\n  "pr list") echo "" ;;\n  "pr create") echo "https://github.com/a/b/pull/5" ;;\n  "pr view") echo "MERGED" ;;\nesac\n`;
+    writeFileSync(join(bin, 'gh'), script);
+    chmodSync(join(bin, 'gh'), 0o755);
+    oldPath = process.env.PATH;
+    process.env.PATH = `${bin}:${oldPath}`;
+  });
+
+  afterEach(() => {
+    process.env.PATH = oldPath;
+    rmSync(bin, { recursive: true, force: true });
+  });
+
+  it('names the cron branch from the workflow slug and the slot', () => {
+    expect(cronBranchName('Noćni Čistač!', new Date(2026, 11, 10, 3, 5))).toBe('agent/nocni-cistac-20261210-0305');
+  });
+
+  it('opens a draft pull request only when asked', async () => {
+    expect(await openPullRequest(repo, 'main', 'agent/x', 't', 'b', true)).toBe('https://github.com/a/b/pull/5');
+    await openPullRequest(repo, 'main', 'agent/y', 't', 'b');
+    const calls = readFileSync(join(bin, 'calls'), 'utf8').split('\n').filter((l) => l.startsWith('pr create'));
+    expect(calls[0]).toContain('--draft');
+    expect(calls[1]).not.toContain('--draft');
+  });
+
+  it('reads the pull request state', async () => {
+    expect(await pullRequestState(repo, 'https://github.com/a/b/pull/5')).toBe('MERGED');
+    expect(readFileSync(join(bin, 'calls'), 'utf8')).toContain('pr view https://github.com/a/b/pull/5 --json state');
   });
 });

@@ -78,6 +78,7 @@ function deps(): Deps {
         gitCalls.push('pr');
         return 'https://github.com/o/r/pull/5';
       },
+      pullRequestState: async () => 'OPEN',
       writeReport: async (_root, path, text) => {
         written.push({ path, text });
       },

@@ -1,11 +1,11 @@
-import type { Agent, Lane, Project, Run, RunEvent, RunStatus } from '@harness/shared';
+import type { Agent, Lane, Project, Run, RunEvent, RunStatus, Workflow, WorkflowStep } from '@harness/shared';
 import type { Store } from '../db/store.js';
 import type { PmClient, PmTaskList } from '../pm/client.js';
 import type { HarnessConfig } from '../config.js';
 import { pickTask } from '../scheduler/pickTask.js';
 import type { runClaude } from '../runner/spawnClaude.js';
 import type { Outcome } from '../runner/parseClaude.js';
-import { taskBranchName, type commitIfChanged, type currentBranch, type ensureGitignoreLine, type hasChanges, type headCommit, type openPullRequest, type protectedChanges, type protectedSnapshot, type pushBranch, type runCheck, type startTaskBranch, type switchBranch, type writeReport, type ProtectedSnapshot } from '../git/workspace.js';
+import { taskBranchName, type commitIfChanged, type currentBranch, type ensureGitignoreLine, type hasChanges, type headCommit, type openPullRequest, type protectedChanges, type pullRequestState, type protectedSnapshot, type pushBranch, type runCheck, type startTaskBranch, type switchBranch, type writeReport, type ProtectedSnapshot } from '../git/workspace.js';
 import { failureComment, limitComment, pullRequestBody, questionsComment, shutdownComment, successComment, type Publication, type ReviewSummary } from './comments.js';
 import { agentOfStep, failure, newStepRun, REVIEWS_DIR, runWorkflow } from './workflow.js';
 
@@ -28,6 +28,7 @@ export interface Deps {
     switchBranch: typeof switchBranch;
     pushBranch: typeof pushBranch;
     openPullRequest: typeof openPullRequest;
+    pullRequestState: typeof pullRequestState;
     writeReport: typeof writeReport;
   };
   config: HarnessConfig;
@@ -61,16 +62,7 @@ export type Verdict =
 export const dirtyRootReason = (root: string): string =>
   `The project root ${root} has uncommitted changes. The run did not start. Commit or stash them before unblocking the task.`;
 
-export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<number>): Promise<Run | null> {
-  const { store, pm, git } = deps;
-  const project = store.getProject(lane.pmProjectId);
-  if (!project) {
-    throw new Error(`project ${lane.pmProjectId} is not configured`);
-  }
-  const laneList = lane.pmTaskListId;
-  if (laneList === null) {
-    return null;
-  }
+export function loadWorkflow(store: Store, lane: Lane): { workflow: Workflow; agents: Map<number, Agent>; firstStep: WorkflowStep } {
   const workflow = store.getWorkflow(lane.workflowId);
   if (!workflow || workflow.steps.length === 0) {
     throw new Error(`workflow ${lane.workflowId} of lane ${lane.id} does not exist or has no steps`);
@@ -84,6 +76,43 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     agents.set(agent.id, agent);
   }
   const firstStep = [...workflow.steps].sort((a, b) => a.position - b.position)[0]!;
+  return { workflow, agents, firstStep };
+}
+
+export async function startBranch(deps: Deps, root: string, baseBranch: string, branch: string, suffix: string, note: (text: string) => void): Promise<ProtectedSnapshot> {
+  await deps.git.startTaskBranch(root, baseBranch, branch);
+  const snapshot = await deps.git.protectedSnapshot(root);
+  if (await deps.git.ensureGitignoreLine(root, REVIEWS_DIR)) {
+    const hash = await deps.git.commitIfChanged(root, `chore: ignore ${REVIEWS_DIR}${suffix}`);
+    note(`added ${REVIEWS_DIR} to .gitignore, commit ${hash}`);
+  }
+  return snapshot;
+}
+
+export async function backToBase(deps: Deps, root: string, baseBranch: string, branch: string, note: (text: string) => void): Promise<void> {
+  try {
+    if (await deps.git.hasChanges(root)) {
+      note(`the root has uncommitted changes, it stays on branch ${branch}`);
+      return;
+    }
+    await deps.git.switchBranch(root, baseBranch);
+    note(`switched the root back to ${baseBranch}`);
+  } catch (err) {
+    note(`could not switch the root back to ${baseBranch}: ${message(err)}`);
+  }
+}
+
+export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<number>): Promise<Run | null> {
+  const { store, pm, git } = deps;
+  const project = store.getProject(lane.pmProjectId);
+  if (!project) {
+    throw new Error(`project ${lane.pmProjectId} is not configured`);
+  }
+  const laneList = lane.pmTaskListId;
+  if (laneList === null) {
+    return null;
+  }
+  const { workflow, agents, firstStep } = loadWorkflow(store, lane);
 
   const picked = await pickTask(pm, lane, store.blockedTaskIds(), busyTaskIds);
   if (!picked) {
@@ -139,31 +168,14 @@ export async function runLaneOnce(deps: Deps, lane: Lane, busyTaskIds: Set<numbe
     return finalize(deps, firstRun, task, lane, lists, blockedList, failure(dirtyRootReason(root)), null, '', pmWrite, pmErrors);
   }
   try {
-    await git.startTaskBranch(root, project.baseBranch, taskBranch);
-    snapshot = await git.protectedSnapshot(root);
-    if (await git.ensureGitignoreLine(root, REVIEWS_DIR)) {
-      const hash = await git.commitIfChanged(root, `chore: ignore ${REVIEWS_DIR} (#${task.id})`);
-      emit(firstRun.id, 'harness', `added ${REVIEWS_DIR} to .gitignore, commit ${hash}`);
-    }
+    snapshot = await startBranch(deps, root, project.baseBranch, taskBranch, ` (#${task.id})`, (t) => emit(firstRun.id, 'harness', t));
   } catch (err) {
     return finalize(deps, firstRun, task, lane, lists, blockedList, failure(`could not start branch ${taskBranch} from ${project.baseBranch}: ${message(err)}`), null, '', pmWrite, pmErrors);
   }
   emit(firstRun.id, 'harness', `working in ${root} on branch ${taskBranch} from ${project.baseBranch}`);
 
-  const backToBase = async (runId: number): Promise<void> => {
-    try {
-      if (await git.hasChanges(root)) {
-        emit(runId, 'harness', `the root has uncommitted changes, it stays on branch ${taskBranch}`);
-        return;
-      }
-      await git.switchBranch(root, project.baseBranch);
-      emit(runId, 'harness', `switched the root back to ${project.baseBranch}`);
-    } catch (err) {
-      emit(runId, 'harness', `could not switch the root back to ${project.baseBranch}: ${message(err)}`);
-    }
-  };
   const end = async (run: Run, verdict: Verdict, outcome: Outcome | null, report: string): Promise<Run | null> => {
-    await backToBase(run.id);
+    await backToBase(deps, root, project.baseBranch, taskBranch, (t) => emit(run.id, 'harness', t));
     return finalize(deps, run, task, lane, lists, blockedList, verdict, outcome, report, pmWrite, pmErrors);
   };
 

@@ -55,6 +55,7 @@ function deps(): Deps {
       switchBranch: async () => undefined,
       pushBranch: async () => undefined,
       openPullRequest: async () => 'https://github.com/o/r/pull/1',
+      pullRequestState: async () => 'OPEN',
       writeReport: async () => undefined,
     },
     config: { pmUrl: 'http://pm', pmToken: 'tok', port: 4780, dataDir: dir, claudeBin: 'claude' },
@@ -305,5 +306,89 @@ describe('recoverLostRuns', () => {
 
   it('returns 0 with nothing running', async () => {
     expect(await recoverLostRuns(deps())).toBe(0);
+  });
+});
+
+describe('cron lanes', () => {
+  const addCron = (cron = '0 3 * * *') =>
+    store.saveLane({ pmProjectId: 10, pmTaskListId: null, name: 'c', enabled: true, workflowId: 1, source: 'cron', cron, cronInstructions: 'Pocisti' });
+
+  it('runs only one of a cron slot and a PM lane of the same project in one tick', async () => {
+    store.setProjectEnabled(10, true);
+    nowValue = at(3, 1);
+    addCron();
+    addLane();
+    const s = new Scheduler(deps());
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(1);
+    release(done);
+    await s.stop();
+  });
+
+  it('records a fired slot even when the run is skipped and does not fire it again', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    store.setProjectEnabled(10, true);
+    nowValue = at(3, 1);
+    addLane();
+    const cron = addCron();
+    const s = new Scheduler(deps());
+    await s.tick();
+    await flush();
+    expect(store.lastCronFire(cron.id)).toBe(at(3, 0).toISOString());
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('skipped'));
+    release(done);
+    await flush();
+    await s.tick();
+    await flush();
+    expect(store.runningRuns().filter((r) => r.pmTaskId === null)).toHaveLength(0);
+    if (store.runningRuns().length > 0) release(done);
+    await s.stop();
+  });
+
+  it('logs and skips an invalid expression', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    store.setProjectEnabled(10, true);
+    addCron('x');
+    const s = new Scheduler(deps());
+    await s.tick();
+    await flush();
+    expect(claudeCalls).toBe(0);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('cron'));
+  });
+
+  it('runNow reports busy while the project runs and missing for an unknown lane', async () => {
+    store.setProjectEnabled(10, true);
+    nowValue = at(12);
+    const cron = addCron();
+    const s = new Scheduler(deps());
+    expect(s.runNow(999)).toBe('missing');
+    expect(s.runNow(cron.id)).toBe('started');
+    expect(s.runNow(cron.id)).toBe('busy');
+    await flush();
+    expect(claudeCalls).toBe(1);
+    expect(store.runningRuns()[0]?.taskName).toBe('W');
+    expect(s.runNow(cron.id)).toBe('busy');
+    release(done);
+    await s.stop();
+  });
+
+  it('runNow ticks a PM lane once', async () => {
+    store.setProjectEnabled(10, true);
+    const lane = addLane();
+    const s = new Scheduler(deps());
+    expect(s.runNow(lane.id)).toBe('started');
+    await flush();
+    expect(claudeCalls).toBe(1);
+    release(done);
+    await s.stop();
+  });
+
+  it('a restart with a running cron run only marks it lost', async () => {
+    const cron = addCron();
+    const run = store.createRun({ phase: 'write', laneId: cron.id, pmTaskId: null, taskName: 'W', model: 'sonnet', effort: 'high', startedAt: '2026-12-09T03:00:00Z', branch: 'agent/w-20261209-0300', worktreePath: '/repo' });
+    expect(await recoverLostRuns(deps())).toBe(1);
+    expect(store.getRun(run.id)?.status).toBe('lost');
+    expect(pm.calls).toHaveLength(0);
   });
 });

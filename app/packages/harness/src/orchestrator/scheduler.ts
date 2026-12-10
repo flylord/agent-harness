@@ -1,6 +1,8 @@
 import type { Lane } from '@harness/shared';
 import type { Store } from '../db/store.js';
 import { runLaneOnce, type Deps } from './runLane.js';
+import { runScheduleOnce } from './runSchedule.js';
+import { cronDue } from '../scheduler/cronDue.js';
 
 const DEFAULT_INTERVAL_MS = 120_000;
 
@@ -77,25 +79,66 @@ export class Scheduler {
   async tick(): Promise<void> {
     const { store } = this.deps;
     if (this.stopped) return;
-    if (!isActive(store, this.deps.now())) return;
+    const now = this.deps.now();
+    if (!isActive(store, now)) return;
     const enabledProjects = new Set(store.listProjects().filter((p) => p.enabled).map((p) => p.pmProjectId));
     const lanes = store.listLanes();
     const projectsInFlight = new Set([...this.inFlight.keys()].map((id) => lanes.find((l) => l.id === id)?.pmProjectId));
     for (const lane of lanes) {
-      if (!lane.enabled || !enabledProjects.has(lane.pmProjectId) || this.inFlight.has(lane.id) || store.runningRunForLane(lane.id)) {
+      if (!lane.enabled || !enabledProjects.has(lane.pmProjectId)) {
         continue;
       }
-      if (projectsInFlight.has(lane.pmProjectId) || store.runningRunForProject(lane.pmProjectId)) {
+      let firedAt: Date | null = null;
+      if (lane.source === 'cron') {
+        firedAt = this.dueSlot(lane, now);
+        if (firedAt === null) {
+          continue;
+        }
+      }
+      if (this.inFlight.has(lane.id) || store.runningRunForLane(lane.id) || projectsInFlight.has(lane.pmProjectId) || store.runningRunForProject(lane.pmProjectId)) {
+        if (firedAt !== null) {
+          console.log(`lane ${lane.id}: scheduled run skipped, the project has an active run`);
+        }
         continue;
       }
       projectsInFlight.add(lane.pmProjectId);
-      this.launch(lane);
+      this.launch(lane, firedAt ?? now);
     }
   }
 
-  private launch(lane: Lane): void {
+  runNow(laneId: number): 'started' | 'busy' | 'missing' {
+    const { store } = this.deps;
+    const lanes = store.listLanes();
+    const lane = lanes.find((l) => l.id === laneId);
+    if (!lane) return 'missing';
+    const projectBusy = [...this.inFlight.keys()].some((id) => lanes.find((l) => l.id === id)?.pmProjectId === lane.pmProjectId);
+    if (this.stopped || this.inFlight.has(lane.id) || projectBusy || store.runningRunForProject(lane.pmProjectId)) {
+      return 'busy';
+    }
+    this.launch(lane, this.deps.now());
+    return 'started';
+  }
+
+  private dueSlot(lane: Lane, now: Date): Date | null {
+    const { store } = this.deps;
+    if (lane.cron === null) return null;
+    let slot: Date | null;
+    try {
+      slot = cronDue(lane.cron, now, store.lastCronFire(lane.id), 2 * this.intervalMs);
+    } catch (err) {
+      console.error(`lane ${lane.id}: invalid cron expression "${lane.cron}": ${message(err)}`);
+      return null;
+    }
+    if (slot !== null) {
+      store.setLastCronFire(lane.id, slot.toISOString());
+    }
+    return slot;
+  }
+
+  private launch(lane: Lane, firedAt: Date): void {
     const busy = new Set(this.deps.store.runningRuns().flatMap((r) => (r.pmTaskId === null ? [] : [r.pmTaskId])));
-    const promise = runLaneOnce(this.deps, lane, busy)
+    const work = lane.source === 'cron' ? runScheduleOnce(this.deps, lane, firedAt) : runLaneOnce(this.deps, lane, busy);
+    const promise = work
       .then(() => undefined)
       .catch((err) => console.error(`lane ${lane.id} failed: ${message(err)}`))
       .finally(() => this.inFlight.delete(lane.id));
