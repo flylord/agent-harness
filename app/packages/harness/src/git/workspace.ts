@@ -1,8 +1,8 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
-import { appendFile, lstat, mkdir, readdir, readFile, readlink, realpath, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { appendFile, lstat, mkdir, readdir, readFile, readlink, realpath, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 const execFileAsync = promisify(execFile);
 
@@ -381,4 +381,10 @@ export async function openPullRequest(path: string, baseBranch: string, branch: 
   }
   const out = await gh(path, ['pr', 'create', '--base', baseBranch, '--head', branch, '--title', title, '--body', body]);
   return out.split('\n').at(-1) ?? out;
+}
+
+export async function writeReport(root: string, relativePath: string, text: string): Promise<void> {
+  const path = join(root, relativePath);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, text);
 }

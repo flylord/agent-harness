@@ -22,6 +22,14 @@ function join(parts: (string | null)[]): string {
   return head(parts.filter((p): p is string => p !== null).join('\n\n'), MAX_COMMENT);
 }
 
+export interface ReviewSummary {
+  verdict: string;
+  shouldImprove: string | null;
+  reportPath: string | null;
+  cycles: number;
+  maxCycles: number;
+}
+
 export interface Publication {
   prUrl: string | null;
   prError: string | null;
@@ -32,15 +40,15 @@ export function successComment(
   commitHash: string,
   checkOutput: string,
   agentReport: string,
-  review: { verdict: string; shouldImprove: string | null; reportPath: string; cycles: number },
+  review: ReviewSummary | null,
   publication: Publication,
 ): string {
   return join([
     `The agent finished the task. ${header(run)}`,
     `Commit: ${commitHash}`,
     publication.prUrl !== null ? `Pull request: ${publication.prUrl}` : `The pull request was not created: ${head(publication.prError ?? 'unknown error', 600)}`,
-    `Review: ${review.verdict} after ${review.cycles} of 3 development and review cycles. Report: ${review.reportPath}`,
-    review.shouldImprove === null ? null : `Should improve:\n${head(review.shouldImprove, 800)}`,
+    review === null ? null : `Review: ${review.verdict} after ${review.cycles} of ${review.maxCycles} development and review cycles.${review.reportPath === null ? '' : ` Report: ${review.reportPath}`}`,
+    review?.shouldImprove == null ? null : `Should improve:\n${head(review.shouldImprove, 800)}`,
     `Agent report:\n${head(agentReport.trim() || 'no report', MAX_SECTION)}`,
     `Check output:\n${tail(checkOutput.trim() || 'empty', MAX_SECTION)}`,
   ]);
@@ -92,12 +100,12 @@ export function planComment(run: Run, plan: string): string {
   ]);
 }
 
-export function pullRequestBody(taskId: number, agentReport: string, review: { verdict: string; mustFix: string | null; shouldImprove: string | null; cycles: number }): string {
+export function pullRequestBody(taskId: number, agentReport: string, review: { verdict: string; mustFix: string | null; shouldImprove: string | null; cycles: number; maxCycles: number } | null): string {
   return join([
     `PM task #${taskId}.`,
-    `Review: ${review.verdict} after ${review.cycles} of 3 development and review cycles.`,
-    review.mustFix === null ? null : `Must fix still open:\n${head(review.mustFix, 1200)}`,
-    review.shouldImprove === null ? null : `Should improve still open:\n${head(review.shouldImprove, 1200)}`,
+    review === null ? null : `Review: ${review.verdict} after ${review.cycles} of ${review.maxCycles} development and review cycles.`,
+    review?.mustFix == null ? null : `Must fix still open:\n${head(review.mustFix, 1200)}`,
+    review?.shouldImprove == null ? null : `Should improve still open:\n${head(review.shouldImprove, 1200)}`,
     `Agent report:\n${head(agentReport.trim() || 'no report', MAX_SECTION)}`,
   ]);
 }

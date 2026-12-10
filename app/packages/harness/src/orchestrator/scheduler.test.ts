@@ -38,6 +38,9 @@ function deps(): Deps {
     pm,
     runClaude: () => {
       claudeCalls += 1;
+      if (claudeCalls > 1) {
+        return Promise.resolve({ status: 'failed', error: 'later step', costUsd: 0, resetsAt: null, sessionId: 's' });
+      }
       return new Promise<Outcome>((resolve) => {
         release = resolve;
       });
@@ -55,6 +58,7 @@ function deps(): Deps {
       switchBranch: async () => undefined,
       pushBranch: async () => undefined,
       openPullRequest: async () => 'https://github.com/o/r/pull/1',
+      writeReport: async () => undefined,
     },
     config: { pmUrl: 'http://pm', pmToken: 'tok', port: 4780, dataDir: dir, claudeBin: 'claude' },
     now: () => nowValue,

@@ -1,8 +1,5 @@
 import type { Agent, LedgerEntry, Project } from '@harness/shared';
 import type { PmComment, PmTask } from '../pm/client.js';
-import { DEFAULT_AGENTS, type DefaultAgent } from './defaultAgents.js';
-
-const defaultAgent = (key: DefaultAgent['key']): string => DEFAULT_AGENTS.find((a) => a.key === key)!.instructions;
 
 const COMMON_RULES = [
   'You work unattended. Nobody will answer questions during the run.',
@@ -10,12 +7,6 @@ const COMMON_RULES = [
   'Do not change anything outside the working directory, and never change .mcp.json or anything under .claude/.',
   'Do not invent a time or token budget.',
 ];
-
-export const PLAN_SYSTEM_APPEND = [...COMMON_RULES, defaultAgent('planner')].join('\n');
-
-export const IMPLEMENT_SYSTEM_APPEND = [...COMMON_RULES, defaultAgent('developer')].join('\n');
-
-export const REVIEW_SYSTEM_APPEND = [...COMMON_RULES, defaultAgent('reviewer')].join('\n');
 
 function formatComments(comments: PmComment[]): string {
   if (comments.length === 0) {
@@ -30,50 +21,6 @@ function formatComments(comments: PmComment[]): string {
 export interface WorkContext {
   root: string;
   branch: string;
-}
-
-export function buildPrompt(task: PmTask, comments: PmComment[], project: Project, ctx: WorkContext, plan: string | null): string {
-  return [
-    `You are working on a task from the project manager.`,
-    `Title: ${task.name}`,
-    `Task ID: ${task.id}`,
-    `Project: ${project.name} (ID ${project.pmProjectId})`,
-    `Project root and working directory: ${ctx.root}. Branch: ${ctx.branch}. Paths in the task are relative to the project root.`,
-    `Project documents can be read through the pm MCP tools.`,
-    `Task description:`,
-    task.description?.trim() ? task.description : 'No description.',
-    `Comments, oldest first:`,
-    formatComments(comments),
-    ...(plan === null ? [] : [`Approved plan:`, plan]),
-  ].join('\n\n');
-}
-
-export interface PreviousReview {
-  cycle: number;
-  verdict: string;
-  reportPath: string;
-  mustFix: string | null;
-  shouldImprove: string | null;
-}
-
-export function buildFixPrompt(task: PmTask, comments: PmComment[], project: Project, ctx: WorkContext, plan: string, review: PreviousReview): string {
-  return [
-    buildPrompt(task, comments, project, ctx, plan),
-    `Review ${review.cycle} of this work gave the verdict ${review.verdict}. Read the full report at ${review.reportPath}.`,
-    `Fix every Must fix and every Should improve finding. If a finding is wrong, do not change the code for it and say why in your report.`,
-    `Must fix:\n${review.mustFix ?? 'none listed'}`,
-    `Should improve:\n${review.shouldImprove ?? 'none listed'}`,
-  ].join('\n\n');
-}
-
-export function buildReviewPrompt(task: PmTask, project: Project, plan: string, reportPath: string, ctx: WorkContext, baseBranch: string, cycle: number): string {
-  return [
-    `/attack-review implementation`,
-    `The work under review is PM task ${task.id} "${task.name}" in project ${project.name} (ID ${project.pmProjectId}). Read the task and its comments through the pm MCP tools: they are the requirements.`,
-    `The changes are the commits on branch ${ctx.branch} since ${baseBranch} (git diff ${baseBranch}...HEAD). This is review ${cycle} of at most 3.`,
-    `The approved plan was:\n${plan}`,
-    `Save the report to ${reportPath}.`,
-  ].join('\n\n');
 }
 
 function lastBlock(report: string, tag: string): string | null {
@@ -142,7 +89,7 @@ function formatLedger(ledger: LedgerEntry[]): string {
 export function buildStepPrompt(o: StepPromptOptions): string {
   const parts: string[] = [];
   if (o.agent.skill !== null) {
-    parts.push(`/${o.agent.skill}`, 'Review the implementation.');
+    parts.push(`/${o.agent.skill}`);
   }
   parts.push(
     `Project: ${o.project.name} (ID ${o.project.pmProjectId})`,

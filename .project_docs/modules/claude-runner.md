@@ -6,24 +6,19 @@ Sastavlja prompt i argumente, pokreće Claude Code CLI, prevodi stream-json izla
 
 ## Ključni fajlovi
 
-- `app/packages/harness/src/runner/prompt.ts`: `buildPrompt`, `buildFixPrompt`, `buildReviewPrompt`, `PLAN_SYSTEM_APPEND`, `IMPLEMENT_SYSTEM_APPEND`, `REVIEW_SYSTEM_APPEND`, `parseQuestions`, `parsePlan`, `parseReview`
+- `app/packages/harness/src/runner/prompt.ts`: `buildStepPrompt`, `agentSystemAppend`, `parseQuestions`, `parsePlan`, `parseReview`, `parseNoWork`
+- `app/packages/harness/src/runner/defaultAgents.ts`: uputstva podrazumevanih agenata
 - `app/packages/harness/src/runner/claudeArgs.ts`: `buildClaudeArgs`, `childEnv`, `writeMcpConfig`
 - `app/packages/harness/src/runner/spawnClaude.ts`: `runClaude`
 - `app/packages/harness/src/runner/parseClaude.ts`: `parseLine`, `OutcomeTracker`
 
 ## Prompt
 
-`buildPrompt` sadrži naslov, ID taska, projekat, root projekta i granu, napomenu da su putanje iz taska relativne u odnosu na root, da su dokumenti projekta dostupni preko `pm` MCP alata, opis taska, komentare od najstarijeg i, za implementaciju, odobren plan.
+`buildStepPrompt` pravi prompt koraka workflowa: `/<skill>` kao prvi red kad agent ima skill, projekat, root i granu, task (naslov, ID, opis, komentari od najstarijeg) ili kod crona uputstvo i ledger, za write agenta commite grane od bazne grane, krug petlje, izlaz prvog koraka, izlaz prethodnog koraka (sa putanjom izveštaja kad je sačuvan) i izlaz provere kad je pala.
 
-System prompt (preko `--append-system-prompt`) zavisi od faze. Sve faze kažu da run ide bez nadzora, bez pusha, bez pravljenja, menjanja i brisanja grana, bez prepisivanja istorije i bez SSH, i bez izmena van radnog direktorijuma, `.mcp.json` i `.claude/`. Planiranje i review ne commituju.
+System prompt (`agentSystemAppend`, preko `--append-system-prompt`) su zajednička pravila (rad bez nadzora, bez pusha, grana, prepisivanja istorije, SSH i izmena van radnog direktorijuma, `.mcp.json` i `.claude/`), uputstvo agenta, a za read agenta i pravilo da ne menja fajlove i da je završna poruka njegov izlaz.
 
-- `PLAN_SYSTEM_APPEND`: bez izmena fajlova; skill `superpowers:brainstorming` prilagođen radu bez nadzora; sva pitanja odjednom, numerisana, sa predloženim odgovorom, samo za ono što se ne vidi iz taska, komentara, dokumenata ni koda; izlaz je blok `<questions>` ili blok `<plan>`.
-- `IMPLEMENT_SYSTEM_APPEND`: radi po planu ili ispravlja nalaze reviewa; za ono što task, komentari ni plan ne pokrivaju ne pogađa nego vraća `<questions>`; uvek commituje svoj rad na trenutnoj grani pre kraja, i kad staje sa pitanjima; na kraju izveštaj.
-
-`buildFixPrompt` (ciklusi 2 i 3) je `buildPrompt` sa planom plus presuda, putanja izveštaja i blokovi Must fix i Should improve prethodnog reviewa, sa zadatkom da ispravi sve nalaze, a za pogrešan nalaz da objasni zašto u izveštaju.
-- `REVIEW_SYSTEM_APPEND`: bez izmena osim izveštaja; nikad ne pita korisnika; završna poruka ima `<verdict>`, `<must_fix>` i `<should_improve>`.
-
-`buildReviewPrompt` počinje sa `/attack-review implementation`, jer skill ima `disable-model-invocation: true` i radi samo na eksplicitan poziv. Dodaje task kao zahteve, commite grane od bazne grane kao predmet reviewa, redni broj reviewa, plan i putanju izveštaja. Provereno 2026-12-09: `claude -p` pokreće korisnički skill tim pozivom.
+Podrazumevani agenti (`defaultAgents.ts`): Planer (pitanja ili `<plan>`), Developer (radi po planu ili ispravlja nalaze, uvek commituje, `<questions>` umesto pogađanja) i Attack reviewer (skill `attack-review`, "Review the implementation.", ne menja fajlove, završna poruka ima `<verdict>`, `<must_fix>` i `<should_improve>`; izveštaj u `docs/reviews/` piše harness). Skill ima `disable-model-invocation: true` i radi samo na eksplicitan poziv `/attack-review`; provereno 2026-12-09.
 
 ## Argumenti
 

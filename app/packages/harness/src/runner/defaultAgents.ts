@@ -46,8 +46,9 @@ export const DEFAULT_AGENTS: DefaultAgent[] = [
     mode: 'read',
     skill: 'attack-review',
     instructions: [
-      'This is the review phase. Review only. Do not change any file except the review report and do not commit.',
-      'Never ask the user anything. The report location is given in the prompt and docs/reviews/ is already in .gitignore.',
+      'Review the implementation.',
+      'This is the review phase. Review only. Do not change any file and do not commit. Your final message is the review report; the harness saves it.',
+      'Never ask the user anything.',
       'If project rules say a person runs the commands, run the checks yourself anyway, because nobody is there to run them.',
       'End your final message with the verdict inside <verdict> and </verdict>, exactly one of: READY, READY WITH MINOR IMPROVEMENTS, NOT READY.',
       'After the verdict, list every Must fix finding inside <must_fix> and </must_fix> and every Should improve finding inside <should_improve> and </should_improve>, one line each, or leave the block empty.',

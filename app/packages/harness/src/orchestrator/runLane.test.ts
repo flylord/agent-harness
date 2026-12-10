@@ -45,6 +45,7 @@ let pm: FakePmClient;
 let events: RunEvent[];
 let gitCalls: string[];
 let prBodies: string[];
+let written: { path: string; text: string }[];
 let gitState: {
   current: string;
   changes: boolean[];
@@ -152,6 +153,9 @@ function deps(): Deps {
         prBodies.push(body);
         return 'https://github.com/o/r/pull/5';
       },
+      writeReport: async (_root, path, text) => {
+        written.push({ path, text });
+      },
     },
     config: { pmUrl: 'http://pm', pmToken: 'tok', port: 4780, dataDir: dir, claudeBin: 'claude' },
     now: () => new Date('2026-12-09T10:00:00Z'),
@@ -182,6 +186,7 @@ beforeEach(() => {
   events = [];
   gitCalls = [];
   prBodies = [];
+  written = [];
   gitState = { current: 'main', changes: [], heads: [], check: { ok: true, output: 'svi testovi prolaze' }, protectedResults: [], leftover: null };
   results = {};
   reports = {
@@ -224,13 +229,13 @@ describe('runLaneOnce', () => {
   it('success: branches from the base, plans, develops, reviews, pushes, opens a PR and moves to In Review', async () => {
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(phases()).toEqual(['plan', 'implement', 'review']);
-    expect(run?.phase).toBe('review');
+    expect(run?.phase).toBe('read');
     expect(run?.status).toBe('succeeded');
     expect(run?.error).toBeNull();
     expect(store.listRuns(10).map((r) => [r.phase, r.status, r.worktreePath, r.branch])).toEqual([
-      ['review', 'succeeded', '/repo', BRANCH],
-      ['implement', 'succeeded', '/repo', BRANCH],
-      ['plan', 'succeeded', '/repo', BRANCH],
+      ['read', 'succeeded', '/repo', BRANCH],
+      ['write', 'succeeded', '/repo', BRANCH],
+      ['read', 'succeeded', '/repo', BRANCH],
     ]);
     expect(calls.every((c) => c.options.cwd === '/repo')).toBe(true);
     expect(pmWrites()).toEqual([
@@ -240,12 +245,13 @@ describe('runLaneOnce', () => {
       { method: 'addComment', args: [7, expect.stringContaining('The agent finished the task')] },
     ]);
     const c = comments()[1]!;
-    expect(c).toContain(`Run #${run!.id} (review)`);
+    expect(c).toContain(`Run #${run!.id} (reading)`);
     expect(c).toContain(`directory /repo, branch ${BRANCH}`);
     expect(c).toContain('Commit: h3');
     expect(c).toContain('Pull request: https://github.com/o/r/pull/5');
     expect(c).toContain('Review: READY after 1 of 3');
-    expect(c).toContain(`docs/reviews/task-7-cycle-1-run-${run!.id}.md`);
+    expect(c).toContain(`docs/reviews/run-${run!.id - 2}-step-2-loop-1.md`);
+    expect(written).toEqual([{ path: `docs/reviews/run-${run!.id - 2}-step-2-loop-1.md`, text: READY }]);
     expect(c).toContain('Report: done.');
     expect(c).toContain('svi testovi prolaze');
     comments().forEach(noDashes);
@@ -284,22 +290,22 @@ describe('runLaneOnce', () => {
   it('passes the plan to development and the review starts with the skill and names the branch', async () => {
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(promptOf('plan')).not.toContain('Approved plan');
-    expect(promptOf('implement')).toContain('Approved plan:\n\nNapravi scripts/runer.js');
+    expect(promptOf('implement')).toContain('Output of the first step:\n\nGledao sam kod.\n<plan>\nNapravi scripts/runer.js');
     expect(promptOf('implement')).toContain(`Branch: ${BRANCH}`);
-    expect(promptOf('review').startsWith('/attack-review implementation')).toBe(true);
-    expect(promptOf('review')).toContain(`docs/reviews/task-7-cycle-1-run-${run!.id}.md`);
-    expect(promptOf('review')).toContain(`git diff main...HEAD`);
+    expect(promptOf('review').startsWith('/attack-review\n')).toBe(true);
+    expect(promptOf('review')).not.toContain('docs/reviews/');
+    expect(run?.status).toBe('succeeded');
   });
 
   it('runs three development and review cycles, feeding each review into the next development', async () => {
-    reviewQueue = [NOT_READY, MINOR, MINOR];
+    reviewQueue = [NOT_READY, NOT_READY, MINOR];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(phases()).toEqual(['plan', 'implement', 'review', 'implement', 'review', 'implement', 'review']);
     expect(run?.status).toBe('succeeded');
-    expect(promptOf('implement', 1)).toContain('Review 1 of this work gave the verdict NOT READY');
+    expect(promptOf('implement', 1)).toContain('Output of the previous step:\n\n<verdict>NOT READY</verdict>');
     expect(promptOf('implement', 1)).toContain('R1 add subtracts');
-    expect(promptOf('implement', 2)).toContain('R2 add a test');
-    expect(promptOf('review', 2)).toContain('review 3 of at most 3');
+    expect(promptOf('implement', 1)).toContain(`docs/reviews/run-${run!.id - 6}-step-2-loop-1.md`);
+    expect(promptOf('review', 2)).toContain('This is round 3 of at most 3.');
     expect(gitCalls.filter((c) => c.startsWith('commit'))).toEqual([
       'commit chore: ignore docs/reviews/ (#7)',
       'commit agent: Dodaj dugme (#7)',
@@ -312,7 +318,7 @@ describe('runLaneOnce', () => {
   });
 
   it('stops early when a later review is READY', async () => {
-    reviewQueue = [MINOR, READY];
+    reviewQueue = [NOT_READY, READY];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(phases()).toEqual(['plan', 'implement', 'review', 'implement', 'review']);
     expect(run?.status).toBe('succeeded');
@@ -344,7 +350,7 @@ describe('runLaneOnce', () => {
     gitState.leftover = 'c0ffee';
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(run?.status).toBe('succeeded');
-    const dev = store.listRuns(10).find((r) => r.phase === 'implement')!;
+    const dev = store.listRuns(10).find((r) => r.phase === 'write')!;
     expect(harnessTexts(dev.id)).toContain('commit c0ffee of the files the agent left uncommitted');
   });
 
@@ -395,18 +401,19 @@ describe('runLaneOnce', () => {
     expect(moves()).toEqual([[7, IN_PROGRESS], [7, 400]]);
   });
 
-  it('a planning run without questions or a plan fails', async () => {
+  it('a planning run without a plan block goes on and its whole output is posted', async () => {
     reports.plan = 'Nothing to say.';
     const run = await runLaneOnce(deps(), lane, new Set());
-    expect(phases()).toEqual(['plan']);
-    expect(run?.error).toContain('neither questions nor a plan');
+    expect(phases()).toEqual(['plan', 'implement', 'review']);
+    expect(run?.status).toBe('succeeded');
+    expect(comments()[0]).toContain('Plan:\nNothing to say.');
   });
 
   it('a planning run that changed files fails and the root stays on the task branch', async () => {
     gitState.changes = [false, true, true];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(phases()).toEqual(['plan']);
-    expect(run?.error).toContain('planning run changed files');
+    expect(run?.error).toContain('the Planer step changed files');
     expect(gitCalls.some((c) => c.startsWith('switch'))).toBe(false);
     expect(harnessTexts(run!.id).some((t) => t.includes(`stays on branch ${BRANCH}`))).toBe(true);
   });
@@ -444,7 +451,7 @@ describe('runLaneOnce', () => {
   });
 
   it('a fix cycle without new commits is allowed', async () => {
-    reviewQueue = [MINOR, READY];
+    reviewQueue = [NOT_READY, READY];
     gitState.heads = ['a', 'b', 'b', 'b', 'b'];
     const run = await runLaneOnce(deps(), lane, new Set());
     expect(run?.status).toBe('succeeded');
@@ -468,11 +475,14 @@ describe('runLaneOnce', () => {
     expect(gitCalls.some((c) => c.startsWith('commit agent'))).toBe(false);
   });
 
-  it('a failing check commits the work, fails with its output and skips the review', async () => {
+  it('a failing check commits the work, goes to the review and fails with its output', async () => {
     gitState.check = { ok: false, output: 'FAIL test x' };
     const run = await runLaneOnce(deps(), lane, new Set());
-    expect(phases()).toEqual(['plan', 'implement']);
+    expect(phases()).toEqual(['plan', 'implement', 'review']);
+    expect(promptOf('review')).toContain('The project check failed:\n\nFAIL test x');
     expect(run?.status).toBe('failed');
+    expect(run?.error).toBe('the project check failed');
+    expect(gitCalls.some((c) => c.startsWith('pr '))).toBe(false);
     expect(comments()[1]).toContain('FAIL test x');
     expect(gitCalls).toContain('commit agent: Dodaj dugme (#7)');
   });
@@ -511,7 +521,7 @@ describe('runLaneOnce', () => {
   it('a review that changed files fails', async () => {
     gitState.changes = [false, false, true, true];
     const run = await runLaneOnce(deps(), lane, new Set());
-    expect(run?.error).toContain('the review changed files');
+    expect(run?.error).toContain('the Attack reviewer step changed files');
   });
 
   it('commit failing is a failure with block', async () => {
