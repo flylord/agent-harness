@@ -4,6 +4,8 @@ Lokalni Node/TypeScript servis koji uzima taskove iz project managera, pokreće 
 
 ## Dokumenta
 
+- Projekt u PM-u: https://pm.mybench.net/#/projects/41
+
 - Tehnička dokumentacija: `.project_docs/README.md`. Pre izmene Claude čita odgovarajuće stranice u `.project_docs/modules/` i proverava ih prema kodu, a posle značajne izmene ažurira pogođene stranice.
 - Spec: `docs/superpowers/specs/2026-12-09-agent-harness-design.md`
 - Plan: `docs/superpowers/plans/2026-12-09-agent-harness.md`
